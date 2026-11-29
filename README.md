@@ -130,7 +130,7 @@ By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 
 #### What You Can Configure in `F1` (All Live, No Restart Required)
 
 - **Internal Resolution Scale:** `1x` (720p Xbox 360), `2x` (1440p), or `3x` (**4K / 2160p**).
-- **Frame Rate Cap:** `30 FPS`, `60 FPS`, **`120 FPS`**, or **Unlimited** — with locked 1x game physics so trick timing and animations stay authentic.
+- **Frame Rate Cap:** `30 FPS`, `60 FPS`, **`120 FPS`**, or **`144 FPS`**.
 - **Anti-Aliasing & Filtering:** Hardware **MSAA** (`1x` / `2x` / `4x`) and **Anisotropic Filtering** (up to `16x`).
 - **Shadows:** High-resolution shadow maps (`1x` up to `4x` / 4K shadows).
 - **Modern Post-Processing:**
@@ -300,7 +300,7 @@ Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbo
 #### Opciones disponibles en `F1` (todas en vivo, sin reiniciar)
 
 - **Escala de Resolución Interna:** `1x` (720p Xbox 360), `2x` (1440p) o `3x` (**4K / 2160p**).
-- **Límite de FPS:** `30 FPS`, `60 FPS`, **`120 FPS`** o **Ilimitado**, manteniendo la física del juego bloqueada a `1x` para conservar el timing exacto de trucos y animaciones.
+- **Límite de FPS:** `30 FPS`, `60 FPS`, **`120 FPS`** o **`144 FPS`**.
 - **Antialiasing y Filtrado:** **MSAA** por hardware (`1x` / `2x` / `4x`) y **Filtrado Anisotrópico** (hasta `16x`).
 - **Sombras:** mapas de sombras en alta resolución (`1x` hasta `4x` / sombras 4K).
 - **Post-Procesado Moderno:**
