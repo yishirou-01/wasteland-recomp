@@ -1,0 +1,834 @@
+{
+  "schema_version": 1,
+  "character": "mindy",
+  "parity_rule": "In every PAK, body and head MUST be replaced TOGETHER or left vanilla TOGETHER. Never expose a dummy head over a vanilla body.",
+  "census": {
+    "method": "Full ISO SHA-256 content-hash scan across all extracted_iso/**/*.pak.xen (LZSS-decompressed) and data/models/peds/ped_mindy/*.xen. Catches byte-identical copies embedded under alternate name_keys (e.g. 0xFAAC430D / 0xCB89C990 / 0x6B5A76CC in m_zho*_success.pak.xen).",
+    "total_paks_scanned": 4519,
+    "retail_paks_targeted": 18,
+    "loose_hd_targeted": 3,
+    "total_files_modified_with_toc": 22,
+    "excluded_dev_paks": [
+      {
+        "label": "z_test_nnped",
+        "iso_rel_path": "Compressed/Worlds/worldZones/z_test_nn/z_test_nnped.pak.xen",
+        "vanilla_comp_sha256": "f1809648364791a2194740dcf3e095350ec0a35143c7d268e1460e03d8d20823",
+        "vanilla_comp_size": 30727236,
+        "reason": "dev test-level PAK (unreachable in retail gameplay; kept 100% vanilla)"
+      },
+      {
+        "label": "z_testlevelped",
+        "iso_rel_path": "Compressed/Worlds/worldZones/z_testlevel/z_testlevelped.pak.xen",
+        "vanilla_comp_sha256": "beb919218fa4ffbe088215909def70e53d4132773bedfcdf5aa4a39c36004caf",
+        "vanilla_comp_size": 3957554,
+        "reason": "dev test-level PAK (unreachable in retail gameplay; kept 100% vanilla)"
+      }
+    ]
+  },
+  "vanilla_fingerprints": {
+    "skins": {
+      "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a": {
+        "logical_name": "ped_mindy_head.skin",
+        "role": "head_skin",
+        "size": 70416
+      },
+      "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc": {
+        "logical_name": "ped_mindy.skin",
+        "role": "body_skin",
+        "size": 156224
+      },
+      "3d32d40a876dd5bd283c20a325e671fc50c05c2b586ac9b13d04a8440e7dc757": {
+        "logical_name": "igc_mindy_head.skin",
+        "role": "head_skin",
+        "size": 74496
+      },
+      "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb": {
+        "logical_name": "Cut_Mindy_Body.skin",
+        "role": "body_skin",
+        "size": 152192
+      },
+      "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1": {
+        "logical_name": "Cut_Mindy_Head.skin",
+        "role": "head_skin",
+        "size": 74528
+      },
+      "fb20c35931488ef8ed50cf212b5e3fe052de1667df8b30daa461196b54dfab49": {
+        "logical_name": "Cut_Mindy_Body_Sketch.skin",
+        "role": "body_skin",
+        "size": 152224
+      },
+      "4fb035ed8aaa03970946788a5e2dc3e4b44b0eb5cba2f552047d39a36669a676": {
+        "logical_name": "Ped_Mindy_Full.skin",
+        "role": "full_skin",
+        "size": 99008
+      }
+    },
+    "textures": {
+      "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c": {
+        "logical_name": "ped_mindy.tex",
+        "role": "body_tex",
+        "size": 724992
+      },
+      "99b2f2c61fd1cc7c40504bd895d90344a7489b6d9a1377590a195004159ffecc": {
+        "logical_name": "Ped_Mindy_Full.tex",
+        "role": "full_tex",
+        "size": 126976
+      }
+    }
+  },
+  "compress_toc": {
+    "iso_rel_path": "data/compress.toc.xen",
+    "vanilla_sha256": "e73fccabeea5c34a30a315a9c40a6849c4de9ced4f11f14de4754aebbe8ea19d",
+    "vanilla_size": 73728,
+    "entry_count": 4483
+  },
+  "paks": [
+    {
+      "label": "z_hoped",
+      "category": "A",
+      "group": "zone_ped",
+      "iso_rel_path": "Compressed/Worlds/worldZones/Z_HO/z_hoped.pak.xen",
+      "toc_key_str": "worlds\\worldzones\\z_ho\\z_hoped.pak.xen",
+      "toc_csum": "0x80252538",
+      "vanilla_comp_sha256": "7f1197906d0a924105f4fddb491573eec523fbef20bedd71448ea82a82796fb3",
+      "vanilla_comp_size": 10148337,
+      "vanilla_decomp_size": 15921152,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0xFBC26909",
+          "logical_name": "ped_mindy_head.skin",
+          "role": "head_skin",
+          "compiled_asset": "ped_mindy_head.skin.xen",
+          "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+          "vanilla_size": 70416
+        },
+        {
+          "name_key": "0x5BF1BBCD",
+          "logical_name": "ped_mindy.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0x8B14354A",
+          "logical_name": "ped_mindy.skin",
+          "role": "body_skin",
+          "compiled_asset": "ped_mindy.skin.xen",
+          "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+          "vanilla_size": 156224
+        }
+      ]
+    },
+    {
+      "label": "z_bhped",
+      "category": "A",
+      "group": "zone_ped",
+      "iso_rel_path": "Compressed/Worlds/worldZones/Z_BH/z_bhped.pak.xen",
+      "toc_key_str": "worlds\\worldzones\\z_bh\\z_bhped.pak.xen",
+      "toc_csum": "0xFCF51355",
+      "vanilla_comp_sha256": "97efcab121b5935e40775af83607591894a80a6016df9ca25e29975437bd5155",
+      "vanilla_comp_size": 11508155,
+      "vanilla_decomp_size": 17653760,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0xFBC26909",
+          "logical_name": "ped_mindy_head.skin",
+          "role": "head_skin",
+          "compiled_asset": "ped_mindy_head.skin.xen",
+          "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+          "vanilla_size": 70416
+        },
+        {
+          "name_key": "0x5BF1BBCD",
+          "logical_name": "ped_mindy.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0x8B14354A",
+          "logical_name": "ped_mindy.skin",
+          "role": "body_skin",
+          "compiled_asset": "ped_mindy.skin.xen",
+          "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+          "vanilla_size": 156224
+        }
+      ]
+    },
+    {
+      "label": "z_smped",
+      "category": "A",
+      "group": "zone_ped",
+      "iso_rel_path": "Compressed/Worlds/worldZones/Z_SM/z_smped.pak.xen",
+      "toc_key_str": "worlds\\worldzones\\z_sm\\z_smped.pak.xen",
+      "toc_csum": "0x38981D6F",
+      "vanilla_comp_sha256": "6e64b69c0f84cf48674a9780e91542805eae8a45b46af7b4bfceebbaf9ceaf03",
+      "vanilla_comp_size": 9188736,
+      "vanilla_decomp_size": 13930496,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0xFBC26909",
+          "logical_name": "ped_mindy_head.skin",
+          "role": "head_skin",
+          "compiled_asset": "ped_mindy_head.skin.xen",
+          "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+          "vanilla_size": 70416
+        },
+        {
+          "name_key": "0x5BF1BBCD",
+          "logical_name": "ped_mindy.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0x8B14354A",
+          "logical_name": "ped_mindy.skin",
+          "role": "body_skin",
+          "compiled_asset": "ped_mindy.skin.xen",
+          "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+          "vanilla_size": 156224
+        }
+      ]
+    },
+    {
+      "label": "z_srped",
+      "category": "A",
+      "group": "zone_ped",
+      "iso_rel_path": "Compressed/Worlds/worldZones/z_sr/z_srped.pak.xen",
+      "toc_key_str": "worlds\\worldzones\\z_sr\\z_srped.pak.xen",
+      "toc_csum": "0x97C7C54A",
+      "vanilla_comp_sha256": "5cf59fea12983dff91b0ea859a4429e2425bfb7c3de2d4fde828da4417d8c735",
+      "vanilla_comp_size": 11166456,
+      "vanilla_decomp_size": 17731584,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0xFBC26909",
+          "logical_name": "ped_mindy_head.skin",
+          "role": "head_skin",
+          "compiled_asset": "ped_mindy_head.skin.xen",
+          "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+          "vanilla_size": 70416
+        },
+        {
+          "name_key": "0x5BF1BBCD",
+          "logical_name": "ped_mindy.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0x8B14354A",
+          "logical_name": "ped_mindy.skin",
+          "role": "body_skin",
+          "compiled_asset": "ped_mindy.skin.xen",
+          "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+          "vanilla_size": 156224
+        }
+      ]
+    },
+    {
+      "label": "igc_mindy",
+      "category": "A",
+      "group": "igc",
+      "iso_rel_path": "Compressed/Pak/IGC/IGC_Mindy/igc_mindy.pak.xen",
+      "toc_key_str": "pak\\igc\\igc_mindy\\igc_mindy.pak.xen",
+      "toc_csum": "0x2BD626BE",
+      "vanilla_comp_sha256": "c3b0bddef9389be94786c0f00400a371c39da57320ac50a99871e45c0e1622af",
+      "vanilla_comp_size": 683432,
+      "vanilla_decomp_size": 1069056,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0x261D0127",
+          "logical_name": "igc_mindy_head.skin",
+          "role": "head_skin",
+          "compiled_asset": "igc_mindy_head.skin.xen",
+          "vanilla_sha256": "3d32d40a876dd5bd283c20a325e671fc50c05c2b586ac9b13d04a8440e7dc757",
+          "vanilla_size": 74496
+        },
+        {
+          "name_key": "0x354D90A7",
+          "logical_name": "igc_mindy.tex",
+          "role": "body_tex",
+          "compiled_asset": "igc_mindy.tex.xen",
+          "vanilla_sha256": "813a4fe2fd325171968ef9d5bd2936beeab3df0ec2aac3b2eecc4f94a478163e",
+          "vanilla_size": 978944
+        }
+      ]
+    },
+    {
+      "label": "m_zhochinese_success",
+      "category": "B",
+      "group": "mission",
+      "iso_rel_path": "Compressed/Missions/worldzones/m_zhochinese/m_zhochinese_success/m_zhochinese_success.pak.xen",
+      "toc_key_str": "missions\\worldzones\\m_zhochinese\\m_zhochinese_success\\m_zhochinese_success.pak.xen",
+      "toc_csum": "0x002C0A26",
+      "vanilla_comp_sha256": "822fc52b9e46b4acb14ad1612d152f633951f54a678116adcef2ddaa391b575c",
+      "vanilla_comp_size": 1775798,
+      "vanilla_decomp_size": 2809856,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0xCB89C990",
+          "logical_name": "ped_mindy_xen.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xFAAC430D",
+          "logical_name": "ped_mindy_xen.skin",
+          "role": "body_skin",
+          "compiled_asset": "ped_mindy.skin.xen",
+          "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+          "vanilla_size": 156224
+        },
+        {
+          "name_key": "0x6B5A76CC",
+          "logical_name": "ped_mindy_head_xen.skin",
+          "role": "head_skin",
+          "compiled_asset": "ped_mindy_head.skin.xen",
+          "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+          "vanilla_size": 70416
+        }
+      ]
+    },
+    {
+      "label": "m_zhogaps16_success",
+      "category": "B",
+      "group": "mission",
+      "iso_rel_path": "Compressed/Missions/worldzones/m_zhogaps16/m_zhogaps16_success/m_zhogaps16_success.pak.xen",
+      "toc_key_str": "missions\\worldzones\\m_zhogaps16\\m_zhogaps16_success\\m_zhogaps16_success.pak.xen",
+      "toc_csum": "0xF155EE89",
+      "vanilla_comp_sha256": "bd8d36b433b616b24d6f669e4cf05de9ac974fc6941d2a316555aa052bf90b5f",
+      "vanilla_comp_size": 1888754,
+      "vanilla_decomp_size": 2949120,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0x6B5A76CC",
+          "logical_name": "ped_mindy_head_xen.skin",
+          "role": "head_skin",
+          "compiled_asset": "ped_mindy_head.skin.xen",
+          "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+          "vanilla_size": 70416
+        },
+        {
+          "name_key": "0xCB89C990",
+          "logical_name": "ped_mindy_xen.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xFAAC430D",
+          "logical_name": "ped_mindy_xen.skin",
+          "role": "body_skin",
+          "compiled_asset": "ped_mindy.skin.xen",
+          "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+          "vanilla_size": 156224
+        }
+      ]
+    },
+    {
+      "label": "m_zhogaps4_success",
+      "category": "B",
+      "group": "mission",
+      "iso_rel_path": "Compressed/Missions/worldzones/m_zhogaps4/m_zhogaps4_success/m_zhogaps4_success.pak.xen",
+      "toc_key_str": "missions\\worldzones\\m_zhogaps4\\m_zhogaps4_success\\m_zhogaps4_success.pak.xen",
+      "toc_csum": "0x3479C377",
+      "vanilla_comp_sha256": "fc0b1433f3ba788699010593090d95d8f18d0e9ab2fd316630c09fd27da32149",
+      "vanilla_comp_size": 1454068,
+      "vanilla_decomp_size": 2191360,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0x6B5A76CC",
+          "logical_name": "ped_mindy_head_xen.skin",
+          "role": "head_skin",
+          "compiled_asset": "ped_mindy_head.skin.xen",
+          "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+          "vanilla_size": 70416
+        },
+        {
+          "name_key": "0xCB89C990",
+          "logical_name": "ped_mindy_xen.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xFAAC430D",
+          "logical_name": "ped_mindy_xen.skin",
+          "role": "body_skin",
+          "compiled_asset": "ped_mindy.skin.xen",
+          "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+          "vanilla_size": 156224
+        }
+      ]
+    },
+    {
+      "label": "ho_1c_main",
+      "category": "C",
+      "group": "cutscene_ho",
+      "iso_rel_path": "Compressed/Cutscenes/HO_1C/xen/ho_1c_main/ho_1c_main.pak.xen",
+      "toc_key_str": "cutscenes\\ho_1c\\xen\\ho_1c_main\\ho_1c_main.pak.xen",
+      "toc_csum": "0x3979164C",
+      "vanilla_comp_sha256": "d9f40867ad46d5f60bfc457466a04e93a1639dc9e8f3bf2286bcb2d4cade293c",
+      "vanilla_comp_size": 6848350,
+      "vanilla_decomp_size": 11911168,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "ho_2_main",
+      "category": "C",
+      "group": "cutscene_ho",
+      "iso_rel_path": "Compressed/Cutscenes/HO_2/xen/ho_2_main/ho_2_main.pak.xen",
+      "toc_key_str": "cutscenes\\ho_2\\xen\\ho_2_main\\ho_2_main.pak.xen",
+      "toc_csum": "0x06908886",
+      "vanilla_comp_sha256": "1c2ca9a869fc168e518e54c200ab89dcdbab53040b06b8d93250518805361e0c",
+      "vanilla_comp_size": 2121013,
+      "vanilla_decomp_size": 3534848,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "ho_3_main",
+      "category": "C",
+      "group": "cutscene_ho",
+      "iso_rel_path": "Compressed/Cutscenes/HO_3/xen/ho_3_main/ho_3_main.pak.xen",
+      "toc_key_str": "cutscenes\\ho_3\\xen\\ho_3_main\\ho_3_main.pak.xen",
+      "toc_csum": "0x2C489C24",
+      "vanilla_comp_sha256": "ae3e1108ee8929fa15dea1ca4197588344cc519b910dbc0a34afa3956812dc39",
+      "vanilla_comp_size": 2842182,
+      "vanilla_decomp_size": 6283264,
+      "visual_status": "verified",
+      "entries": [
+        {
+          "name_key": "0x37811F10",
+          "logical_name": "Cut_Mindy_Body_Sketch.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0x731AEB87",
+          "logical_name": "Cut_Mindy_Body_Sketch.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "fb20c35931488ef8ed50cf212b5e3fe052de1667df8b30daa461196b54dfab49",
+          "vanilla_size": 152224
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "bh_4_main",
+      "category": "C",
+      "group": "cutscene_rest",
+      "iso_rel_path": "Compressed/Cutscenes/BH_4/xen/bh_4_main/bh_4_main.pak.xen",
+      "toc_key_str": "cutscenes\\bh_4\\xen\\bh_4_main\\bh_4_main.pak.xen",
+      "toc_csum": "0x72B53CB6",
+      "vanilla_comp_sha256": "8e6a1e8496966581c4bd1ece136864e08bf82c0977cdc676fb6123a3a3afde84",
+      "vanilla_comp_size": 4594261,
+      "vanilla_decomp_size": 7913472,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "bh_11_main",
+      "category": "C",
+      "group": "cutscene_rest",
+      "iso_rel_path": "Compressed/Cutscenes/BH_11/xen/bh_11_main/bh_11_main.pak.xen",
+      "toc_key_str": "cutscenes\\bh_11\\xen\\bh_11_main\\bh_11_main.pak.xen",
+      "toc_csum": "0xAF3379C9",
+      "vanilla_comp_sha256": "216ebafbbd8796e3ea1389272425f93856e335e4d26bf465308e28571be76d0c",
+      "vanilla_comp_size": 4756471,
+      "vanilla_decomp_size": 8302592,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "sr_5_main",
+      "category": "C",
+      "group": "cutscene_rest",
+      "iso_rel_path": "Compressed/Cutscenes/SR_5/xen/sr_5_main/sr_5_main.pak.xen",
+      "toc_key_str": "cutscenes\\sr_5\\xen\\sr_5_main\\sr_5_main.pak.xen",
+      "toc_csum": "0xB5040971",
+      "vanilla_comp_sha256": "43a9e801d065ff74ecefbefcfc7556dc00e2d0c457d71436653da6bffa6d2773",
+      "vanilla_comp_size": 5496314,
+      "vanilla_decomp_size": 9650176,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "sr_6_main",
+      "category": "C",
+      "group": "cutscene_rest",
+      "iso_rel_path": "Compressed/Cutscenes/SR_6/xen/sr_6_main/sr_6_main.pak.xen",
+      "toc_key_str": "cutscenes\\sr_6\\xen\\sr_6_main\\sr_6_main.pak.xen",
+      "toc_csum": "0xCA6C3497",
+      "vanilla_comp_sha256": "47f0fe50fd11a5df304f2e5743f17781ce1d0e3b9658f91f40f6696c8efc8b2d",
+      "vanilla_comp_size": 4058900,
+      "vanilla_decomp_size": 6897664,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "sr_8_main",
+      "category": "C",
+      "group": "cutscene_rest",
+      "iso_rel_path": "Compressed/Cutscenes/SR_8/xen/sr_8_main/sr_8_main.pak.xen",
+      "toc_key_str": "cutscenes\\sr_8\\xen\\sr_8_main\\sr_8_main.pak.xen",
+      "toc_csum": "0xB90DEC0A",
+      "vanilla_comp_sha256": "c3b92f0243117b0ba1534402ef5d471897c294b96c93366faca3b1647c4dbbce",
+      "vanilla_comp_size": 6068586,
+      "vanilla_decomp_size": 9076736,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "sr_13_main",
+      "category": "C",
+      "group": "cutscene_rest",
+      "iso_rel_path": "Compressed/Cutscenes/SR_13/xen/sr_13_main/sr_13_main.pak.xen",
+      "toc_key_str": "cutscenes\\sr_13\\xen\\sr_13_main\\sr_13_main.pak.xen",
+      "toc_csum": "0x3122D9D7",
+      "vanilla_comp_sha256": "34e69b6155c8b8cdddfc068ba42eba6807723e60f1e4b3fab6b9da491b6d108f",
+      "vanilla_comp_size": 4632413,
+      "vanilla_decomp_size": 7614464,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0x4BAACF2F",
+          "logical_name": "Cut_Mindy_Body.tex",
+          "role": "body_tex",
+          "compiled_asset": "ped_mindy.tex.xen",
+          "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+          "vanilla_size": 724992
+        },
+        {
+          "name_key": "0xC500ED6A",
+          "logical_name": "Cut_Mindy_Body.skin",
+          "role": "body_skin",
+          "compiled_asset": "cut_mindy_body.skin.xen",
+          "vanilla_sha256": "a404389caa4535d7513713ead51f662aaaf535e4b1d7d3dfd752e7b90d3110fb",
+          "vanilla_size": 152192
+        },
+        {
+          "name_key": "0x2C9E45DE",
+          "logical_name": "Cut_Mindy_Head.skin",
+          "role": "head_skin",
+          "compiled_asset": "cut_mindy_head.skin.xen",
+          "vanilla_sha256": "1bb7a7f1bac2b002c3d9c51eeb85ebe19e00217ca9b3f31fb4739e90ee0c99c1",
+          "vanilla_size": 74528
+        }
+      ]
+    },
+    {
+      "label": "vp_7_main",
+      "category": "C",
+      "group": "cutscene_rest",
+      "iso_rel_path": "Compressed/Cutscenes/VP_7/xen/vp_7_main/vp_7_main.pak.xen",
+      "toc_key_str": "cutscenes\\vp_7\\xen\\vp_7_main\\vp_7_main.pak.xen",
+      "toc_csum": "0x60507762",
+      "vanilla_comp_sha256": "4be5847071baaa5e7f083527d56b860d4b03dfc68893ef9d4c465c01c756e05a",
+      "vanilla_comp_size": 5164738,
+      "vanilla_decomp_size": 8523776,
+      "visual_status": "pending_story_progress",
+      "entries": [
+        {
+          "name_key": "0x19E3A12B",
+          "logical_name": "Ped_Mindy_Full.tex",
+          "role": "full_tex",
+          "compiled_asset": "vp7_mindy_full.tex.xen",
+          "vanilla_sha256": "99b2f2c61fd1cc7c40504bd895d90344a7489b6d9a1377590a195004159ffecc",
+          "vanilla_size": 126976
+        },
+        {
+          "name_key": "0xC23F601D",
+          "logical_name": "Ped_Mindy_Full.skin",
+          "role": "full_skin",
+          "compiled_asset": "vp7_mindy_full.skin.xen",
+          "vanilla_sha256": "4fb035ed8aaa03970946788a5e2dc3e4b44b0eb5cba2f552047d39a36669a676",
+          "vanilla_size": 99008
+        }
+      ]
+    }
+  ],
+  "loose_hd": [
+    {
+      "label": "loose:ped_mindy_xen.skin",
+      "category": "A",
+      "group": "loose_hd",
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_xen.skin.xen",
+      "role": "body_skin",
+      "compiled_asset": "ped_mindy.skin.xen",
+      "vanilla_sha256": "9721087015c70bab0db7255f924dcc6dc529afe4a26fd67b2725d09908656adc",
+      "vanilla_size": 156224,
+      "visual_status": "pending_secret_skater"
+    },
+    {
+      "label": "loose:ped_mindy_xen.tex",
+      "category": "A",
+      "group": "loose_hd",
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_xen.tex.xen",
+      "role": "body_tex",
+      "compiled_asset": "ped_mindy.tex.xen",
+      "vanilla_sha256": "2dabd9ebe24483196dd4087ad2d05cb38b2ea9b49be787e59d1912d86f1e940c",
+      "vanilla_size": 724992,
+      "visual_status": "pending_secret_skater"
+    },
+    {
+      "label": "loose:ped_mindy_head_xen.skin",
+      "category": "A",
+      "group": "loose_hd",
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_head_xen.skin.xen",
+      "role": "head_skin",
+      "compiled_asset": "ped_mindy_head.skin.xen",
+      "vanilla_sha256": "45e60050746d6c6aa92bde9e6f44b2b8bd6222b05168231caa45f33cb214559a",
+      "vanilla_size": 70416,
+      "visual_status": "pending_secret_skater"
+    }
+  ],
+  "untouched_loose": [
+    {
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy.skin.xen",
+      "vanilla_sha256": "7ed6429911073aec5fb86a43151804a211d8a1c5b5b621ff8cd241afa283772b",
+      "vanilla_size": 68720,
+      "reason": "SD loose skin (distinct SD texture checksums)"
+    },
+    {
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy.tex.xen",
+      "vanilla_sha256": "4c349d3adec3cf5128dd30eefcf2ed698e57f6c523d6807935b8aa0110396029",
+      "vanilla_size": 708608,
+      "reason": "SD loose tex"
+    },
+    {
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_head.skin.xen",
+      "vanilla_sha256": "fcb39d9f628b0089b927dc9389894882742d94eb4d44210e45b03a0a2ef1a33c",
+      "vanilla_size": 33488,
+      "reason": "SD loose head skin"
+    },
+    {
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_head.tex.xen",
+      "vanilla_sha256": "39a6cb9053693327c20c86bee75817a829a4aed407a70242d695e181cfa741ab",
+      "vanilla_size": 184320,
+      "reason": "SD loose head tex"
+    },
+    {
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_full.skin.xen",
+      "vanilla_sha256": "4fb035ed8aaa03970946788a5e2dc3e4b44b0eb5cba2f552047d39a36669a676",
+      "vanilla_size": 99008,
+      "reason": "Loose _full skin (distinct checksums)"
+    },
+    {
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_full.tex.xen",
+      "vanilla_sha256": "99b2f2c61fd1cc7c40504bd895d90344a7489b6d9a1377590a195004159ffecc",
+      "vanilla_size": 126976,
+      "reason": "Loose _full tex"
+    },
+    {
+      "iso_rel_path": "data/models/peds/ped_mindy/ped_mindy_head_xen.tex.xen",
+      "vanilla_sha256": "2a081dfd1ad05b32b8e21cb401b4bf095294d418418da4af18c57894f7b8d884",
+      "vanilla_size": 1060864,
+      "reason": "HD loose head tex (vanilla container kept intact; dummy references vanilla 0xDCDECB42)"
+    }
+  ]
+}

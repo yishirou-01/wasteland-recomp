@@ -1,0 +1,414 @@
+diff --git a/src/core/memory_posix.cpp b/src/core/memory_posix.cpp
+index b52bf39..14ad9b5 100644
+--- a/src/core/memory_posix.cpp
++++ b/src/core/memory_posix.cpp
+@@ -9,13 +9,17 @@
+  * @modified    Tom Clay & Rien Gupta, 2026 - Adapted for ReXGlue runtime (POSIX + macOS)
+  */
+ 
++#include <algorithm>
++#include <atomic>
+ #include <cerrno>
+ #include <cstddef>
+ #include <cstdio>
+ #include <cstring>
+ #include <fstream>
+ #include <functional>
++#include <mutex>
+ #include <string>
++#include <vector>
+ 
+ #include <fcntl.h>
+ 
+@@ -170,22 +174,99 @@ static bool ParseProcMapsLine(const std::string& line, LinuxMapEntry& out) {
+   return out.start < out.end;
+ }
+ 
+-// Find the mapping entry in /proc/self/maps that contains the given address
+-static bool FindEntryForAddress(void* address, LinuxMapEntry& out_entry) {
+-  const uintptr_t addr = reinterpret_cast<uintptr_t>(address);
++static PageAccess PermsToPageAccess(const char perms[5]);
++
++// Exact inverse of PermsToPageAccess. Only the r/w/x characters belong to
++// PageAccess; the shared/private flag is preserved by the caller.
++static void PageAccessToPerms(PageAccess access, char perms[5]) {
++  switch (access) {
++    case PageAccess::kNoAccess: std::memcpy(perms, "---", 3); return;
++    case PageAccess::kReadOnly: std::memcpy(perms, "r--", 3); return;
++    case PageAccess::kReadWrite: std::memcpy(perms, "rw-", 3); return;
++    case PageAccess::kExecuteReadOnly: std::memcpy(perms, "r-x", 3); return;
++    case PageAccess::kExecuteReadWrite: std::memcpy(perms, "rwx", 3); return;
++    default: perms[0] = '\0'; return;
++  }
++}
++
++// Cached copy of /proc/self/maps. QueryProtect runs for every trapped GPU
++// register access, and re-reading and re-parsing the file there dominated the
++// guest main thread.
++struct MapsTable {
++  std::mutex mutex;
++  std::vector<LinuxMapEntry> entries;
++  uint64_t generation = 0;
++  bool valid = false;
++};
++
++std::atomic<uint64_t> g_maps_generation{1};
++MapsTable g_maps_table;
++
++void InvalidateMapsTable() { g_maps_generation.fetch_add(1, std::memory_order_relaxed); }
++
++void UpdateMapsTableRange(void* base_address, size_t length, PageAccess access) {
++  if (!base_address || !length) return;
++  char perms[5];
++  PageAccessToPerms(access, perms);
++  if (perms[0] == '\0') { InvalidateMapsTable(); return; }
++  const uintptr_t begin = reinterpret_cast<uintptr_t>(base_address);
++  const uintptr_t end = begin + length;
++  std::lock_guard<std::mutex> lock(g_maps_table.mutex);
++  if (!g_maps_table.valid) return;
++  std::vector<LinuxMapEntry> out;
++  out.reserve(g_maps_table.entries.size() + 2);
++  bool changed = false;
++  for (const LinuxMapEntry& e : g_maps_table.entries) {
++    if (e.end <= begin || e.start >= end) { out.push_back(e); continue; }
++    changed = true;
++    if (e.start < begin) { LinuxMapEntry head = e; head.end = begin; out.push_back(head); }
++    LinuxMapEntry body = e;
++    body.start = e.start > begin ? e.start : begin;
++    body.end = e.end < end ? e.end : end;
++    std::memcpy(body.perms, perms, 3);
++    out.push_back(body);
++    if (e.end > end) { LinuxMapEntry tail = e; tail.start = end; out.push_back(tail); }
++  }
++  if (changed) g_maps_table.entries.swap(out);
++}
++
++bool RebuildMapsTable() {
++  std::vector<LinuxMapEntry> entries;
+   std::ifstream maps("/proc/self/maps");
+-  if (!maps.is_open())
+-    return false;
++  if (!maps.is_open()) return false;
+   std::string line;
++  entries.reserve(2048);
+   while (std::getline(maps, line)) {
+     LinuxMapEntry e;
+-    if (!ParseProcMapsLine(line, e))
+-      continue;
+-    if (addr >= e.start && addr < e.end) {
+-      out_entry = e;
+-      return true;
++    if (ParseProcMapsLine(line, e)) entries.push_back(e);
++  }
++  if (entries.empty()) return false;
++  std::sort(entries.begin(), entries.end(),
++            [](const LinuxMapEntry& a, const LinuxMapEntry& b) { return a.start < b.start; });
++  g_maps_table.entries.swap(entries);
++  g_maps_table.generation = g_maps_generation.load(std::memory_order_relaxed);
++  g_maps_table.valid = true;
++  return true;
++}
++
++static bool FindEntryForAddress(void* address, LinuxMapEntry& out_entry) {
++  const uintptr_t addr = reinterpret_cast<uintptr_t>(address);
++  const uint64_t generation = g_maps_generation.load(std::memory_order_relaxed);
++  if (!g_maps_table.valid || g_maps_table.generation != generation) {
++    std::lock_guard<std::mutex> lock(g_maps_table.mutex);
++    if (!g_maps_table.valid || g_maps_table.generation != generation) {
++      if (!RebuildMapsTable()) return false;
+     }
+   }
++  const std::vector<LinuxMapEntry>& entries = g_maps_table.entries;
++  size_t lo = 0, hi = entries.size();
++  while (lo < hi) {
++    const size_t mid = lo + (hi - lo) / 2;
++    if (entries[mid].start <= addr) lo = mid + 1; else hi = mid;
++  }
++  if (lo == 0) return false;
++  const LinuxMapEntry& e = entries[lo - 1];
++  if (addr >= e.start && addr < e.end) { out_entry = e; return true; }
+   return false;
+ }
+ 
+@@ -295,6 +376,7 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
+ #endif
+ 
+   void* result = mmap(base_address, length, prot_initial, flags, -1, 0);
++  InvalidateMapsTable();
+   if (result != MAP_FAILED) {
+     return result;
+   }
+@@ -320,6 +402,7 @@ bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocati
+   switch (deallocation_type) {
+     case DeallocationType::kDecommit: {
+       // Decommit: remove access first, then release physical pages
++      InvalidateMapsTable();
+       if (mprotect(base_address, length, PROT_NONE) != 0) {
+         return false;
+       }
+@@ -329,6 +412,7 @@ bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocati
+       return true;
+     }
+     case DeallocationType::kRelease: {
++      InvalidateMapsTable();
+       return munmap(base_address, length) == 0;
+     }
+     default:
+@@ -365,6 +449,7 @@ bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* o
+ #endif
+ 
+   uint32_t prot = ToPosixProtectFlags(access);
++  UpdateMapsTableRange(base_address, length, access);
+   int ret = mprotect(base_address, length, prot);
+   if (ret != 0) {
+     REXSYS_ERROR("mprotect({}, 0x{:X}, {}) failed: {} ({})", base_address, length, prot,
+@@ -515,6 +600,7 @@ void* MapFileView(FileMappingHandle handle, void* base_address, size_t length, P
+   uint32_t prot = ToPosixProtectFlags(access);
+   void* result = rex_mmap64(base_address, length, prot, flags, static_cast<int>(handle),
+                             static_cast<off_t>(file_offset));
++  InvalidateMapsTable();
+   if (result == MAP_FAILED) {
+     return nullptr;
+   }
+@@ -529,6 +615,7 @@ void* MapFileView(FileMappingHandle handle, void* base_address, size_t length, P
+ }
+ 
+ bool UnmapFileView(FileMappingHandle handle, void* base_address, size_t length) {
++  InvalidateMapsTable();
+   return munmap(base_address, length) == 0;
+ }
+ 
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+index 9ac8d15..fcd5d31 100644
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -414,9 +414,16 @@ class PosixConditionBase {
+       if (timeout == std::chrono::milliseconds::max()) {
+         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+       } else {
+-        auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - now);
+-        auto sleep_time = std::min(remaining, std::chrono::milliseconds(1));
+-        std::this_thread::sleep_for(sleep_time);
++        // Truncating the remainder to whole milliseconds turned the tail of
++        // every wait into sleep_for(0), a spin that ran tens of millions of
++        // times per second.
++        const auto remaining =
++            std::chrono::duration_cast<std::chrono::microseconds>(end_time - now);
++        if (remaining <= std::chrono::microseconds::zero()) {
++          return std::make_pair<WaitResult, size_t>(WaitResult::kTimeout, 0);
++        }
++        std::this_thread::sleep_for(
++            std::min<std::chrono::microseconds>(remaining, std::chrono::milliseconds(1)));
+       }
+     }
+   }
+diff --git a/src/system/xam/content_manager.cpp b/src/system/xam/content_manager.cpp
+index bd6c797..5b8a86c 100644
+--- a/src/system/xam/content_manager.cpp
++++ b/src/system/xam/content_manager.cpp
+@@ -12,7 +12,10 @@
+ #include <array>
+ #include <cstring>
+ #include <queue>
++#include <fstream>
++#include <mutex>
+ #include <string>
++#include <unordered_map>
+ 
+ #include <fmt/format.h>
+ 
+@@ -38,25 +41,87 @@ static const char* kGameContentHeaderDirName = "Headers";
+ 
+ static int content_device_id_ = 0;
+ 
++static std::filesystem::path ThumbnailPathFor(const std::filesystem::path& package_path) {
++  return std::filesystem::path(package_path.string() + "." + kThumbnailFileName);
++}
++
++// A saved package is a single file directly under the content root, named after
++// the slot. That is how titles address it ("save:\\slot") and it is what lets
++// every slot stay reachable at the same time.
++static void MigrateLegacyPackage(const std::filesystem::path& package_path) {
++  namespace fs = std::filesystem;
++  std::error_code ec;
++  if (!fs::is_directory(package_path, ec)) return;
++  const fs::path name = package_path.filename();
++  const fs::path inner = package_path / name;
++  const fs::path thumb = package_path / kThumbnailFileName;
++  if (!fs::exists(inner, ec)) {
++    std::error_code rec;
++    fs::remove_all(package_path, rec);
++    return;
++  }
++  const fs::path staging = package_path.parent_path() / (name.string() + ".migrate");
++  std::error_code mec;
++  fs::remove(staging, mec);
++  fs::rename(inner, staging, mec);
++  if (mec) return;
++  std::error_code tec;
++  if (fs::exists(thumb, tec)) {
++    fs::remove(ThumbnailPathFor(package_path), tec);
++    fs::rename(thumb, ThumbnailPathFor(package_path), tec);
++  }
++  std::error_code rec;
++  fs::remove_all(package_path, rec);
++  std::error_code fec;
++  fs::rename(staging, package_path, fec);
++  if (fec) {
++    std::error_code bec;
++    fs::create_directories(package_path, bec);
++    fs::rename(staging, inner, bec);
++    return;
++  }
++  REXSYS_INFO("[THAW-CONTENT] migrated legacy package '{}' to a file", name.string());
++}
++
++// The content root of each type is mounted once and stays mounted for the whole
++// session: titles resolve paths through the root name from several threads,
++// including while content is being opened or closed.
++static std::mutex g_content_root_mutex;
++static std::unordered_map<std::string, std::string> g_content_root_devices;
++
++static std::string EnsureContentRootMounted(rex::filesystem::VirtualFileSystem* fs,
++                                            const std::filesystem::path& root_dir,
++                                            const std::string_view root_name) {
++  std::lock_guard<std::mutex> lock(g_content_root_mutex);
++  const std::string key = root_dir.string();
++  auto it = g_content_root_devices.find(key);
++  if (it != g_content_root_devices.end()) {
++    fs->RegisterSymbolicLink(std::string(root_name) + ":", it->second);
++    return it->second;
++  }
++  const std::string device_path =
++      fmt::format("\\Device\\ContentRoot\\{0}\\", ++content_device_id_);
++  auto device = std::make_unique<rex::filesystem::HostPathDevice>(device_path, root_dir, false,
++                                                                 /*allow_share_delete=*/true);
++  device->Initialize();
++  fs->RegisterDevice(std::move(device));
++  fs->RegisterSymbolicLink(std::string(root_name) + ":", device_path);
++  g_content_root_devices.emplace(key, device_path);
++  REXSYS_INFO("[THAW-CONTENT] mounted content root '{}' at '{}'", root_dir.string(), device_path);
++  return device_path;
++}
++
+ ContentPackage::ContentPackage(KernelState* kernel_state, const std::string_view root_name,
+                                const XCONTENT_AGGREGATE_DATA& data,
+                                const std::filesystem::path& package_path)
+     : kernel_state_(kernel_state), root_name_(root_name), package_path_(package_path), license_(0) {
+-  device_path_ = fmt::format("\\Device\\Content\\{0}\\", ++content_device_id_);
+   content_data_ = data;
+-
+   auto fs = kernel_state_->file_system();
+-  auto device = std::make_unique<rex::filesystem::HostPathDevice>(device_path_, package_path, false,
+-                                                                  /*allow_share_delete=*/true);
+-  device->Initialize();
+-  fs->RegisterDevice(std::move(device));
+-  fs->RegisterSymbolicLink(root_name_ + ":", device_path_);
++  device_path_ = EnsureContentRootMounted(fs, package_path.parent_path(), root_name_);
+ }
+ 
+ ContentPackage::~ContentPackage() {
+-  auto fs = kernel_state_->file_system();
+-  fs->UnregisterSymbolicLink(root_name_ + ":");
+-  fs->UnregisterDevice(device_path_);
++  // The root device and its symbolic link stay mounted.
+ }
+ 
+ void ContentPackage::LoadPackageLicenseMask(const std::filesystem::path header_path) {
+@@ -150,9 +215,10 @@ std::vector<XCONTENT_AGGREGATE_DATA> ContentManager::ListContent(uint32_t device
+   auto package_root = ResolvePackageRoot(xuid, content_type, title_id);
+   auto file_infos = rex::filesystem::ListFiles(package_root);
+   for (const auto& file_info : file_infos) {
++    const std::string entry_name = rex::path_to_utf8(file_info.name);
+     if (file_info.type != rex::filesystem::FileInfo::Type::kDirectory) {
+-      // Directories only.
+-      continue;
++      if (file_info.type != rex::filesystem::FileInfo::Type::kFile) continue;
++      if (entry_name.find(kThumbnailFileName) != std::string::npos) continue;
+     }
+ 
+     XCONTENT_AGGREGATE_DATA content_data;
+@@ -215,9 +281,9 @@ X_RESULT ContentManager::WriteContentHeaderFile(uint64_t xuid, XCONTENT_AGGREGAT
+     return X_ERROR_FILE_NOT_FOUND;
+   }
+   fwrite(&data, 1, sizeof(XCONTENT_AGGREGATE_DATA), file);
+-  if (license_mask != 0) {
+-    fwrite(&license_mask, 1, sizeof(license_mask), file);
+-  }
++  // Always written: ReadContentHeaderFile requires the license field to exist,
++  // otherwise every header is too short to be read back.
++  fwrite(&license_mask, 1, sizeof(license_mask), file);
+   fclose(file);
+   return X_ERROR_SUCCESS;
+ }
+@@ -259,17 +325,26 @@ X_RESULT ContentManager::CreateContent(const std::string_view root_name, uint64_
+                                        const XCONTENT_AGGREGATE_DATA& data) {
+   {
+     auto global_lock = global_critical_region_.Acquire();
+-    if (open_packages_.count(string::string_key_case(root_name))) {
+-      return X_ERROR_ALREADY_EXISTS;
++    auto existing = open_packages_.find(string::string_key_case(root_name));
++    if (existing != open_packages_.end()) {
++      // Titles open several slots without closing the previous one.
++      ContentPackage* previous = DetachPackage(existing);
++      delete previous;
+     }
+   }
+ 
+   auto package_path = ResolvePackagePath(xuid, data);
++  MigrateLegacyPackage(package_path);
+   if (std::filesystem::exists(package_path)) {
+     return X_ERROR_ALREADY_EXISTS;
+   }
+-  if (!std::filesystem::create_directories(package_path)) {
+-    return X_ERROR_ACCESS_DENIED;
++  std::error_code dir_ec;
++  std::filesystem::create_directories(package_path.parent_path(), dir_ec);
++  {
++    std::ofstream new_package(package_path, std::ios::binary | std::ios::app);
++    if (!new_package) {
++      return X_ERROR_ACCESS_DENIED;
++    }
+   }
+   auto package = ResolvePackage(root_name, xuid, data);
+   assert_not_null(package);
+@@ -295,6 +370,7 @@ X_RESULT ContentManager::OpenContent(const std::string_view root_name, uint64_t
+   }
+ 
+   auto package_path = ResolvePackagePath(xuid, data);
++  MigrateLegacyPackage(package_path);
+   if (!std::filesystem::exists(package_path)) {
+     return X_ERROR_FILE_NOT_FOUND;
+   }
+@@ -333,7 +409,7 @@ X_RESULT ContentManager::GetContentThumbnail(uint64_t xuid, const XCONTENT_AGGRE
+                                              std::vector<uint8_t>* buffer) {
+   auto global_lock = global_critical_region_.Acquire();
+   auto package_path = ResolvePackagePath(xuid, data);
+-  auto thumb_path = package_path / kThumbnailFileName;
++  auto thumb_path = ThumbnailPathFor(package_path);
+   if (std::filesystem::exists(thumb_path)) {
+     auto file = rex::filesystem::OpenFile(thumb_path, "rb");
+     fseek(file, 0, SEEK_END);
+@@ -352,9 +428,9 @@ X_RESULT ContentManager::SetContentThumbnail(uint64_t xuid, const XCONTENT_AGGRE
+                                              std::vector<uint8_t> buffer) {
+   auto global_lock = global_critical_region_.Acquire();
+   auto package_path = ResolvePackagePath(xuid, data);
+-  std::filesystem::create_directories(package_path);
+-  if (std::filesystem::exists(package_path)) {
+-    auto thumb_path = package_path / kThumbnailFileName;
++  std::filesystem::create_directories(package_path.parent_path());
++  if (!package_path.empty()) {
++    auto thumb_path = ThumbnailPathFor(package_path);
+     auto file = rex::filesystem::OpenFile(thumb_path, "wb");
+     fwrite(buffer.data(), 1, buffer.size(), file);
+     fclose(file);
+@@ -373,6 +449,9 @@ X_RESULT ContentManager::DeleteContent(uint64_t xuid, const XCONTENT_AGGREGATE_D
+   }
+ 
+   auto package_path = ResolvePackagePath(xuid, data);
++  MigrateLegacyPackage(package_path);
++  std::error_code thumb_ec;
++  std::filesystem::remove(ThumbnailPathFor(package_path), thumb_ec);
+   std::error_code ec;
+   auto dir_removed = std::filesystem::remove_all(package_path, ec);
+   if (ec) {

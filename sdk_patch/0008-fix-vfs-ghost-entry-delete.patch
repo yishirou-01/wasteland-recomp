@@ -1,0 +1,45 @@
+From 1c7e3fd826ab6b8e7e57489da301771e11d0c80e Mon Sep 17 00:00:00 2001
+From: CristianGC <cristiangutierrezcruz67@gmail.com>
+Date: Tue, 17 Nov 2026 23:17:24 -0300
+Subject: [PATCH] fix(filesystem): purge stale VFS entry when host file is
+ already absent
+
+When ContentManager::DeleteContent removes a save file directly on the host filesystem, HostPathDevice retains a stale child entry in root_entry_->children_. On subsequent NtCreateFile, VirtualFileSystem::OpenFile detects !exists() and calls entry->Delete() -> HostPathEntry::DeleteEntryInternal. Under C++17 [fs.op.remove], std::filesystem::remove() returns false with cleared error_code (!ec) when the path does not exist, causing Entry::Delete to abort before children_.erase(it) and leaving a ghost entry that breaks CreatePath with ACCESS_DENIED.
+
+Treat an already-absent file or directory (!ec || ENOENT) as successfully deleted so Entry::Delete cleans up the stale VFS child entry.
+---
+ src/filesystem/devices/host_path_entry.cpp | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/src/filesystem/devices/host_path_entry.cpp b/src/filesystem/devices/host_path_entry.cpp
+index b86d055..fc80a89 100644
+--- a/src/filesystem/devices/host_path_entry.cpp
++++ b/src/filesystem/devices/host_path_entry.cpp
+@@ -112,10 +112,23 @@ bool HostPathEntry::DeleteEntryInternal(Entry* entry) {
+   if (entry->attributes() & kFileAttributeDirectory) {
+     // Delete entire directory and contents.
+     auto removed = std::filesystem::remove_all(full_path, ec);
++    if (removed == 0 && (!ec || ec == std::errc::no_such_file_or_directory)) {
++      return true;
++    }
+     return removed >= 1 && removed != static_cast<std::uintmax_t>(-1);
+   } else {
+     // Delete file.
+-    return !std::filesystem::is_directory(full_path) && std::filesystem::remove(full_path, ec);
++    if (std::filesystem::is_directory(full_path, ec)) {
++      return false;
++    }
++    ec.clear();
++    bool removed = std::filesystem::remove(full_path, ec);
++    if (!removed && (!ec || ec == std::errc::no_such_file_or_directory)) {
++      // File already absent on disk (e.g. deleted by ContentManager::DeleteContent);
++      // return true so Entry::Delete purges the stale VFS child entry.
++      return true;
++    }
++    return removed;
+   }
+ }
+ 
+-- 
+2.56.0
+

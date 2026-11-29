@@ -1,0 +1,24 @@
+[main]
+file_path = "extracted_iso/default.xex"
+out_directory_path = "thaw_recompiled_code"
+switch_table_file_path = "THAW_switch_tables.toml"
+
+skip_lr = false
+skip_msr = false
+ctr_as_local = false
+xer_as_local = false
+reserved_as_local = false
+cr_as_local = false
+non_argument_as_local = false
+non_volatile_as_local = false
+
+restgprlr_14_address = 0x824d4860
+savegprlr_14_address = 0x824d4810
+restfpr_14_address = 0x824d548c
+savefpr_14_address = 0x824d5440
+restvmx_14_address = 0x824d72e8
+savevmx_14_address = 0x824d7050
+restvmx_64_address = 0x824d737c
+savevmx_64_address = 0x824d70e4
+longjmp_address = 0x824d9060
+setjmp_address = 0x824d92b0

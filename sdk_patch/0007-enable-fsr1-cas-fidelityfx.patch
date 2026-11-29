@@ -1,0 +1,64 @@
+From e34eb5a53cc42bc8a9b435913d9cbb326673fd0c Mon Sep 17 00:00:00 2001
+From: CristianGC <cristiangutierrezcruz67@gmail.com>
+Date: Fri, 13 Nov 2026 04:35:37 -0300
+Subject: [PATCH] feat(ui): enable built-in FidelityFX FSR 1.0 (EASU/RCAS) and
+ CAS postprocessing
+
+---
+ src/ui/CMakeLists.txt              | 4 +++-
+ src/ui/presenter.cpp               | 1 +
+ src/ui/vulkan/vulkan_presenter.cpp | 6 ++++++
+ 3 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
+index 5bd3dc5..dbe786c 100644
+--- a/src/ui/CMakeLists.txt
++++ b/src/ui/CMakeLists.txt
+@@ -116,12 +116,14 @@ target_link_libraries(rexui PUBLIC
+ )
+ target_link_libraries(rexui PRIVATE utf8cpp)
+ 
++# Enable built-in FidelityFX postprocess shaders (FSR 1.0 EASU/RCAS and CAS)
++target_compile_definitions(rexui PUBLIC REX_HAS_FIDELITYFX_SDK=1)
++
+ if(REXGLUE_FIDELITYFX_SOURCE_DIR AND EXISTS "${REXGLUE_FIDELITYFX_SOURCE_DIR}/sdk/include")
+     target_include_directories(rexui PRIVATE
+         "${REXGLUE_FIDELITYFX_SOURCE_DIR}/sdk/include"
+         "${REXGLUE_FIDELITYFX_SOURCE_DIR}/ffx-api/include"
+     )
+-    target_compile_definitions(rexui PRIVATE REX_HAS_FIDELITYFX_SDK=1)
+ endif()
+ 
+ set(REXUI_HAS_FIDELITYFX_RUNTIME OFF)
+diff --git a/src/ui/presenter.cpp b/src/ui/presenter.cpp
+index 7360ed9..34db630 100644
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -254,6 +254,7 @@ void LogTemporalFsrQualityModeInputLimitOnce() {
+ GuestOutputPaintConfig BuildGuestOutputPaintConfigFromCVar() {
+   GuestOutputPaintConfig config;
+   GuestOutputPaintConfig::Effect parsed_effect = ParsePresentEffect(REXCVAR_GET(present_effect));
++  REXLOG_INFO("VulkanPresenter: Guest output effect selected: '{}'", REXCVAR_GET(present_effect));
+ #if defined(REX_HAS_FIDELITYFX_SDK)
+   if (IsTemporalFsrCompatibilityEffect(parsed_effect)) {
+     LogTemporalFsrCompatibilityPathOnce();
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+index 23645ef..78ce698 100644
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -1846,6 +1846,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+       }
+ 
+       if (guest_output_flow.effect_count) {
++        static bool logged_paint_flow = false;
++        if (!logged_paint_flow) {
++          logged_paint_flow = true;
++          REXLOG_INFO("VulkanPresenter: Active postprocessing flow initialized with {} pass(es) (effect: '{}')",
++                      guest_output_flow.effect_count, REXCVAR_GET(present_effect));
++        }
+         // Actually draw the guest output.
+         paint_context_.guest_output_image_paint_refs[guest_output_image_paint_ref_index].first =
+             current_paint_submission_index;
+-- 
+2.56.0
+

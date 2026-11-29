@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>THAW Mod Studio — Models &amp; Textures</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">THAW</span>
+      <div>
+        <h1>Mod Studio</h1>
+        <p class="subtitle" data-i18n="brand.subtitle">High-Poly Models, HD Textures, Skateboard Decks &amp; Soundtrack</p>
+      </div>
+    </div>
+    <div class="mode-switcher" role="tablist" aria-label="Edit mode">
+      <button type="button" id="mode-npcs" class="mode-btn active" role="tab" aria-selected="true" data-i18n="mode.npcs">Characters / NPCs</button>
+      <button type="button" id="mode-boards" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.boards">Decks / Boards</button>
+      <button type="button" id="mode-world" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.world">World / Vehicles</button>
+      <button type="button" id="mode-hud" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.hud">HUD / UI</button>
+      <button type="button" id="mode-music" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.music">Music</button>
+    </div>
+    <div class="topbar-actions">
+      <div class="lang-switcher" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" class="lang-btn" data-lang="es" aria-pressed="false">ES</button>
+      </div>
+      <span id="global-stats" class="pill pill-muted" data-i18n="stats.loading">Loading catalog...</span>
+      <button type="button" id="btn-restore-all" class="btn btn-danger-outline" data-i18n="btn.restore_all" data-i18n-title="btn.restore_all_title" title="Restore all models and textures to Vanilla">
+        Restore All to Vanilla
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Sidebar: NPC Catalog -->
+    <aside id="sidebar-npcs" class="sidebar" aria-label="Characters catalog">
+      <div class="sidebar-header">
+        <label class="visually-hidden" for="search-npc">Search character</label>
+        <input type="search" id="search-npc" class="search-input" data-i18n-placeholder="search.npc" placeholder="Search NPC, zone (Hollywood, Bum, Cholo) or .skin..." autocomplete="off">
+        <div class="cat-filters" role="group" aria-label="Categories">
+          <button type="button" class="chip active" data-cat="featured" data-i18n="cat.featured">Featured</button>
+          <button type="button" class="chip" data-cat="peds" data-i18n="cat.peds">Peds</button>
+          <button type="button" class="chip" data-cat="cutscenes" data-i18n="cat.cutscenes">Cutscenes / IGC</button>
+          <button type="button" class="chip" data-cat="pros" data-i18n="cat.pros">Pro Skaters</button>
+          <button type="button" class="chip" data-cat="skater_parts" data-i18n="cat.skater_parts">Clothing</button>
+          <button type="button" class="chip" data-cat="all" data-i18n="cat.all">All</button>
+        </div>
+      </div>
+      <div id="npc-list" class="npc-list" role="listbox" aria-label="Characters list"></div>
+    </aside>
+
+    <!-- Left Sidebar: Skateboard Decks Catalog -->
+    <aside id="sidebar-boards" class="sidebar hidden" aria-label="Skateboard decks catalog">
+      <div class="sidebar-header">
+        <label class="visually-hidden" for="search-board">Search deck</label>
+        <input type="search" id="search-board" class="search-input" data-i18n-placeholder="search.board" placeholder="Search brand or graphic (Birdhouse, Element, Mullen)..." autocomplete="off">
+        <div class="cat-filters" role="group" aria-label="Deck filters">
+          <button type="button" class="board-chip active" data-bcat="deck" data-i18n="bcat.deck">Decks</button>
+          <button type="button" class="board-chip" data-bcat="grip" data-i18n="bcat.grip">Grip Tape</button>
+          <button type="button" class="board-chip" data-bcat="modded" data-i18n="bcat.modded">Modded</button>
+          <button type="button" class="board-chip" data-bcat="all" data-i18n="bcat.all">All</button>
+        </div>
+      </div>
+      <div id="board-list" class="npc-list" role="listbox" aria-label="Decks list"></div>
+    </aside>
+
+    <!-- Center: Interactive 3D Viewport -->
+    <section class="viewport-panel" aria-label="3D Viewport">
+      <div id="viewport-canvas-wrap" class="viewport-wrap">
+        <div id="viewport-loading" class="viewport-overlay hidden">
+          <div class="spinner"></div>
+          <span id="viewport-loading-text" data-i18n="viewport.loading">Loading vanilla model...</span>
+        </div>
+        <div class="viewport-hud-top">
+          <div class="npc-title-bar">
+            <h2 id="active-npc-name" data-i18n="viewport.select_npc">Select a character</h2>
+            <span id="active-npc-meta" class="meta-text"></span>
+          </div>
+          <div class="viewport-tools">
+            <a id="btn-download-vanilla-glb" class="btn-icon btn-icon-accent" href="#" download data-i18n="viewport.dl_glb" data-i18n-title="viewport.dl_glb_title" title="Download the vanilla 3D model (.glb) with textures for Blender or other projects">⬇ Download .GLB</a>
+            <button type="button" id="btn-toggle-wireframe" class="btn-icon" aria-pressed="false" data-i18n="viewport.wireframe" data-i18n-title="viewport.wireframe_title" title="Toggle Wireframe">Wireframe</button>
+            <button type="button" id="btn-toggle-silhouette" class="btn-icon active" aria-pressed="true" data-i18n="viewport.silhouette" data-i18n-title="viewport.silhouette_title" title="Show vanilla silhouette when loading a GLB">Vanilla Silhouette</button>
+            <button type="button" id="btn-toggle-spin" class="btn-icon" aria-pressed="false" data-i18n="viewport.spin" data-i18n-title="viewport.spin_title" title="Auto-rotate camera">Auto-spin</button>
+            <button type="button" id="btn-reset-cam" class="btn-icon" data-i18n="viewport.reset_cam" data-i18n-title="viewport.reset_cam_title" title="Center camera">Center</button>
+          </div>
+        </div>
+        <div class="viewport-hud-bottom">
+          <span id="viewport-hint" class="hint-text" data-i18n="viewport.hint">Drag to rotate · Scroll to zoom · Right-click to pan</span>
+          <span id="viewport-height-badge" class="pill pill-info hidden"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Inspector: Two Standardized Modding Paths -->
+    <aside id="inspector-npcs" class="inspector" aria-label="Modding panel">
+      <div class="tabs" role="tablist" aria-label="Modding paths">
+        <button type="button" role="tab" id="tab-textures" class="tab-btn active" aria-selected="true" aria-controls="panel-textures" data-i18n="tab.textures">
+          1. Textures Only (Vanilla)
+        </button>
+        <button type="button" role="tab" id="tab-model" class="tab-btn" aria-selected="false" aria-controls="panel-model" data-i18n="tab.model">
+          2. 3D Model + Textures
+        </button>
+      </div>
+
+      <!-- Path 1: Vanilla Texture Replacement -->
+      <div id="panel-textures" class="tab-panel active" role="tabpanel" aria-labelledby="tab-textures">
+        <div class="panel-intro">
+          <p data-i18n-html="npc.tex_intro">
+            Replaces only the textures on the original game model.
+            Keeps <strong>100% of facial animations (lip-sync)</strong> and cutscenes intact.
+          </p>
+          <div class="panel-actions-row">
+            <button type="button" id="btn-restore-npc-textures" class="btn btn-secondary btn-sm" data-i18n="npc.restore_tex">
+              Restore this NPC textures
+            </button>
+          </div>
+        </div>
+        <div id="texture-slots" class="texture-slots">
+          <p class="empty-state" data-i18n="npc.empty_tex">Pick a character on the left to inspect its vanilla textures.</p>
+        </div>
+      </div>
+
+      <!-- Path 2: Full 3D Model + PBR Textures -->
+      <div id="panel-model" class="tab-panel" role="tabpanel" aria-labelledby="tab-model" hidden>
+        <div class="panel-intro">
+          <p data-i18n-html="npc.model_intro">
+            Replaces the entire character with a high-poly <code>.glb</code> model and PBR textures (albedo, normal, ORM).
+          </p>
+          <div id="active-model-banner" class="status-banner hidden">
+            <div>
+              <strong data-i18n="npc.custom_active">Custom model active</strong>
+              <span id="active-model-banner-detail" class="meta-text"></span>
+            </div>
+            <button type="button" id="btn-restore-npc-model" class="btn btn-danger-outline btn-sm" data-i18n="npc.back_vanilla">
+              Revert to Vanilla
+            </button>
+          </div>
+        </div>
+
+        <div id="glb-dropzone" class="dropzone" tabindex="0">
+          <input type="file" id="glb-file-input" accept=".glb,.gltf" class="visually-hidden">
+          <div class="dropzone-icon">3D</div>
+          <strong id="glb-dropzone-title" data-i18n="glb.drop_title">Drop a .glb file here</strong>
+          <span id="glb-dropzone-sub" class="meta-text" data-i18n="glb.drop_sub">or click to browse (Mixamo, CC3/CC4, Blender, Sketchfab)</span>
+        </div>
+
+        <form id="model-form" class="model-form">
+          <div class="form-group">
+            <label data-i18n="form.orientation">Orientation (horizontal Z rotation)</label>
+            <div class="rot-buttons" role="group" aria-label="Horizontal rotation">
+              <button type="button" class="rot-btn active" data-rot="0">0°</button>
+              <button type="button" class="rot-btn" data-rot="90">+90°</button>
+              <button type="button" class="rot-btn" data-rot="-90">-90°</button>
+              <button type="button" class="rot-btn" data-rot="180">180°</button>
+            </div>
+            <span class="field-hint" data-i18n="form.orientation_hint">Align the front of your GLB with the vanilla silhouette in the 3D viewport.</span>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-height" data-i18n="form.height">Target height (inches)</label>
+              <input type="number" id="input-height" step="0.01" min="20" max="120" value="67.20">
+            </div>
+            <div class="form-group">
+              <label for="select-tex-size" data-i18n="form.tex_res">Texture resolution</label>
+              <select id="select-tex-size">
+                <option value="512">512 px</option>
+                <option value="1024" selected data-i18n="form.tex_1024">1024 px (Recommended)</option>
+                <option value="2048" data-i18n="form.tex_2048">2048 px (Ultra)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="select-rig" data-i18n="form.rig">Skeleton / Rig</label>
+            <select id="select-rig">
+              <option value="mixamo" selected data-i18n="form.rig_mixamo">Auto (Mixamo / CC3 / CC4 / Humanoid)</option>
+              <option value="thaw" data-i18n="form.rig_thaw">Native THAW (52 bones)</option>
+            </select>
+          </div>
+
+          <label class="checkbox-row" for="check-auto-clean">
+            <input type="checkbox" id="check-auto-clean">
+            <span data-i18n="form.auto_clean">Optional: clean via Blender before converting (only if the GLB has loose props or weird animations)</span>
+          </label>
+
+          <button type="submit" id="btn-install-model" class="btn btn-primary btn-full" disabled data-i18n="form.install_model">
+            Install Model into Game
+          </button>
+        </form>
+
+        <div id="model-log" class="log-box hidden" role="status" aria-live="polite"></div>
+      </div>
+    </aside>
+
+    <!-- Right Inspector: Skateboard Deck Graphics -->
+    <aside id="inspector-boards" class="inspector hidden" aria-label="Skateboard deck editor">
+      <div class="board-inspector-body">
+        <div class="panel-intro">
+          <p data-i18n-html="board.intro">
+            Replace any skateboard <strong>deck graphic</strong> or <strong>grip tape</strong> with your own PNG/JPG/WebP image.
+            An automatic vanilla backup is kept for 1-click restore.
+          </p>
+        </div>
+
+        <div class="board-preview-card">
+          <div class="board-art-frame">
+            <img id="board-art-img" src="" alt="Deck preview">
+          </div>
+          <div class="board-art-meta">
+            <strong id="board-art-title" data-i18n="board.select">Select a deck</strong>
+            <span id="board-art-sub" class="meta-text"></span>
+            <span id="board-art-status" class="pill pill-muted">Vanilla</span>
+            <div class="tex-actions" style="margin-top:8px;">
+              <a id="btn-download-board-vanilla" class="btn btn-secondary btn-sm" href="#" download data-i18n="btn.dl_png">Download PNG</a>
+              <button type="button" id="btn-restore-board" class="btn btn-danger-outline btn-sm hidden" data-i18n="btn.restore_vanilla">Restore Vanilla</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="select-board-res" data-i18n="board.res_label">Output resolution</label>
+          <select id="select-board-res">
+            <option value="512x1024" selected data-i18n="board.res_512">512 × 1024 px (HD 8x — Recommended)</option>
+            <option value="1024x2048" data-i18n="board.res_1024">1024 × 2048 px (Ultra HD 16x)</option>
+            <option value="256x512" data-i18n="board.res_256">256 × 512 px (HD 4x)</option>
+            <option value="64x128" data-i18n="board.res_64">64 × 128 px (Original Vanilla)</option>
+          </select>
+          <span class="field-hint" data-i18n="board.res_hint">Vertical images (1:2 aspect ratio) fit the skateboard deck perfectly.</span>
+        </div>
+
+        <div id="board-dropzone" class="dropzone" tabindex="0">
+          <input type="file" id="board-file-input" accept="image/png,image/jpeg,image/webp" class="visually-hidden">
+          <div class="dropzone-icon">PNG</div>
+          <strong data-i18n="board.drop_title">Drop your artwork here</strong>
+          <span class="meta-text" data-i18n="board.drop_sub">or click to choose a PNG / JPG / WebP</span>
+        </div>
+
+        <div class="panel-actions-row">
+          <button type="button" id="btn-restore-all-boards" class="btn btn-secondary btn-sm" data-i18n="board.restore_all">
+            Restore all decks to Vanilla
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Full-width World & Vehicles Texture Manager -->
+    <section id="world-workspace" class="world-workspace hidden" aria-label="World & Vehicles Texture Editor">
+      <aside class="world-zones-sidebar" aria-label="World zones and vehicles">
+        <div class="sidebar-header">
+          <strong style="font-size:13px;" data-i18n="world.sidebar_title">Zones &amp; Vehicles</strong>
+          <span class="meta-text" data-i18n-html="world.sidebar_sub">Real-time HD textures via <code>mods/textures/</code></span>
+        </div>
+        <div id="world-zone-list" class="npc-list" role="listbox" aria-label="Zones list"></div>
+      </aside>
+
+      <div class="hud-main-col">
+        <div class="music-header-bar">
+          <div class="music-title-group">
+            <h2 id="world-zone-title">Vehicles &amp; Props</h2>
+            <span class="meta-text" data-i18n-html="world.header_sub">Replace 1 texture at a time or upload a full <code>.zip</code> Pack with exact filenames (<code>0xXXXXXXXX.png</code>)</span>
+          </div>
+          <div class="pack-actions-bar">
+            <span id="world-stats-pill" class="pill pill-info">0 textures</span>
+            <a id="btn-download-world-pack" class="btn btn-secondary btn-sm" href="#" download data-i18n="pack.dl_vanilla">⬇ Vanilla Pack (.zip)</a>
+            <button type="button" id="btn-upload-world-pack" class="btn btn-primary btn-sm" data-i18n="pack.upload">📦 Upload Pack (.zip)</button>
+            <input type="file" id="world-pack-input" accept=".zip" class="visually-hidden">
+            <button type="button" id="btn-restore-world-zone" class="btn btn-danger-outline btn-sm" data-i18n="world.restore_zone">Restore Zone</button>
+          </div>
+        </div>
+
+        <div class="hud-filter-bar">
+          <label class="visually-hidden" for="search-world">Search world texture</label>
+          <input type="search" id="search-world" class="search-input" data-i18n-placeholder="search.world" placeholder="Search by checksum (0x...) or resolution (512x512)..." autocomplete="off">
+          <div class="cat-filters" role="group" aria-label="World filters">
+            <button type="button" class="world-chip active" data-wcat="all" data-i18n="wcat.all">All</button>
+            <button type="button" class="world-chip" data-wcat="vehicle" data-i18n="wcat.vehicle">Vehicles / Props</button>
+            <button type="button" class="world-chip" data-wcat="world" data-i18n="wcat.world">World</button>
+            <button type="button" class="world-chip" data-wcat="modded" data-i18n="wcat.modded">Modded</button>
+          </div>
+        </div>
+
+        <div id="world-grid" class="hud-grid" role="listbox" aria-label="Zone textures list">
+          <p class="empty-state" data-i18n="world.empty">Select a zone...</p>
+        </div>
+        <div id="world-load-more-wrap" class="world-load-more hidden">
+          <button type="button" id="btn-world-load-more" class="btn btn-secondary btn-sm" data-i18n="world.load_more">Load more textures...</button>
+        </div>
+      </div>
+
+      <aside class="hud-inspector" aria-label="World texture inspector">
+        <div class="board-inspector-body">
+          <div class="hud-detail-preview">
+            <img id="world-detail-img" src="" alt="Texture preview">
+          </div>
+          <div class="hud-detail-meta">
+            <strong id="world-detail-title" data-i18n="world.select_tex">Select a texture</strong>
+            <span id="world-detail-sub" class="meta-text"></span>
+            <span id="world-detail-status" class="pill pill-muted">Vanilla</span>
+          </div>
+          <div class="tex-actions">
+            <a id="btn-download-world-vanilla" class="btn btn-secondary btn-sm" href="#" download data-i18n="btn.dl_png">Download PNG</a>
+            <button type="button" id="btn-restore-world-tex" class="btn btn-danger-outline btn-sm hidden" data-i18n="btn.restore_vanilla">Restore Vanilla</button>
+          </div>
+
+          <div id="world-dropzone" class="dropzone" tabindex="0">
+            <input type="file" id="world-file-input" accept="image/png,image/jpeg,image/webp" class="visually-hidden">
+            <div class="dropzone-icon">HD</div>
+            <strong data-i18n="world.drop_title">Drop your PNG here (1 texture)</strong>
+            <span class="meta-text" data-i18n-html="world.drop_sub">Supports HD/2K/4K (PNG/JPG/WebP). To replace the whole zone at once, use <strong>Upload Pack (.zip)</strong> above.</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Full-width HUD / UI Texture Manager -->
+    <section id="hud-workspace" class="hud-workspace hidden" aria-label="HUD & UI Texture Editor">
+      <div class="hud-main-col">
+        <div class="music-header-bar">
+          <div class="music-title-group">
+            <h2 data-i18n="hud.title">HUD &amp; Interface Textures</h2>
+            <span class="meta-text" data-i18n-html="hud.sub">Score, Special, Balance, Compass, Polaroids &amp; Menus · Single sprite or full <code>.zip</code> Pack</span>
+          </div>
+          <div class="pack-actions-bar">
+            <span id="hud-stats-pill" class="pill pill-info">0 sprites</span>
+            <a id="btn-download-hud-pack" class="btn btn-secondary btn-sm" href="/api/hud/pack/hud.zip" download data-i18n="pack.dl_vanilla">⬇ Vanilla Pack (.zip)</a>
+            <button type="button" id="btn-upload-hud-pack" class="btn btn-primary btn-sm" data-i18n="pack.upload">📦 Upload Pack (.zip)</button>
+            <input type="file" id="hud-pack-input" accept=".zip" class="visually-hidden">
+            <button type="button" id="btn-restore-all-hud" class="btn btn-danger-outline btn-sm" data-i18n="hud.restore_all">Restore HUD</button>
+          </div>
+        </div>
+
+        <div class="hud-filter-bar">
+          <label class="visually-hidden" for="search-hud">Search HUD sprite</label>
+          <input type="search" id="search-hud" class="search-input" data-i18n-placeholder="search.hud" placeholder="Search (score, special, balance, compass, polaroid, fakie)..." autocomplete="off">
+          <div class="cat-filters" role="group" aria-label="HUD filters">
+            <button type="button" class="hud-chip active" data-hcat="hud" data-i18n="hcat.hud">Gameplay HUD</button>
+            <button type="button" class="hud-chip" data-hcat="polaroids" data-i18n="hcat.polaroids">Polaroids / Map</button>
+            <button type="button" class="hud-chip" data-hcat="menus" data-i18n="hcat.menus">Menus / Frames</button>
+            <button type="button" class="hud-chip" data-hcat="modded" data-i18n="hcat.modded">Modded</button>
+            <button type="button" class="hud-chip" data-hcat="all" data-i18n="hcat.all">All</button>
+          </div>
+        </div>
+
+        <div id="hud-grid" class="hud-grid" role="listbox" aria-label="HUD sprites list">
+          <p class="empty-state" data-i18n="hud.loading">Loading HUD textures...</p>
+        </div>
+      </div>
+
+      <aside class="hud-inspector" aria-label="HUD sprite inspector">
+        <div class="board-inspector-body">
+          <div class="hud-detail-preview">
+            <img id="hud-detail-img" src="" alt="HUD sprite preview">
+          </div>
+          <div class="hud-detail-meta">
+            <strong id="hud-detail-title" data-i18n="hud.select">Select a HUD sprite</strong>
+            <span id="hud-detail-sub" class="meta-text"></span>
+            <span id="hud-detail-status" class="pill pill-muted">Vanilla</span>
+          </div>
+          <div class="tex-actions">
+            <a id="btn-download-hud-vanilla" class="btn btn-secondary btn-sm" href="#" download data-i18n="btn.dl_png">Download PNG</a>
+            <button type="button" id="btn-restore-hud" class="btn btn-danger-outline btn-sm hidden" data-i18n="btn.restore_vanilla">Restore Vanilla</button>
+          </div>
+
+          <div id="hud-dropzone" class="dropzone" tabindex="0">
+            <input type="file" id="hud-file-input" accept="image/png,image/jpeg,image/webp" class="visually-hidden">
+            <div class="dropzone-icon">HD</div>
+            <strong data-i18n="hud.drop_title">Drop your PNG here</strong>
+            <span class="meta-text" data-i18n-html="hud.drop_sub">Supports HD resolution (up to 2048 px) via <code>.hptex</code> while keeping exact on-screen aspect ratio.</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Full-width Music Soundtrack Manager -->
+    <section id="music-workspace" class="music-workspace hidden" aria-label="Custom Soundtrack Manager">
+      <div class="music-header-bar">
+        <div class="music-title-group">
+          <h2 data-i18n="music.title">Custom Soundtrack</h2>
+          <span class="meta-text" data-i18n-html="music.sub">Folder <code>mods/music/</code> · Supports .mp3, .ogg, .flac, .wav, .m4a, .opus</span>
+        </div>
+        <div class="music-capacity-box">
+          <div class="music-capacity-labels">
+            <span id="music-slot-stats" class="pill pill-info">0 / 449 custom · 63 original</span>
+            <span id="music-size-stats" class="meta-text">0 MB</span>
+          </div>
+          <div class="music-progress-track" aria-hidden="true">
+            <div id="music-progress-fill" class="music-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="music-toolbar">
+        <div id="music-dropzone" class="music-dropzone" tabindex="0">
+          <input type="file" id="music-file-input" accept=".mp3,.ogg,.flac,.wav,.m4a,.opus,audio/*" multiple class="visually-hidden">
+          <div class="dropzone-icon">♪</div>
+          <div class="music-dropzone-text">
+            <strong id="music-dropzone-title" data-i18n="music.drop_title">Drop your .mp3 / .ogg / .flac / .wav files here</strong>
+            <span id="music-dropzone-sub" class="meta-text" data-i18n="music.drop_sub">or click to choose multiple at once (up to 449 custom tracks · 512 total with the 63 original tracks)</span>
+          </div>
+        </div>
+        <div class="music-search-row">
+          <label class="visually-hidden" for="search-music">Search track</label>
+          <input type="search" id="search-music" class="search-input" data-i18n-placeholder="search.music" placeholder="Search by artist, title, or filename..." autocomplete="off">
+          <span id="music-filter-count" class="meta-text"></span>
+        </div>
+      </div>
+
+      <div id="music-track-list" class="music-track-list" role="list" aria-label="Custom tracks list">
+        <p class="empty-state" data-i18n="music.loading">Loading tracks...</p>
+      </div>
+
+      <div id="music-player-bar" class="music-player-bar">
+        <div class="music-now-playing">
+          <span class="pill pill-muted" id="music-now-slot">--</span>
+          <div class="music-now-meta">
+            <strong id="music-now-title" data-i18n="music.none_selected">No track selected</strong>
+            <span id="music-now-artist" class="meta-text" data-i18n="music.click_preview">Click ▶ to listen to a preview</span>
+          </div>
+        </div>
+        <audio id="music-audio" controls preload="metadata"></audio>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
