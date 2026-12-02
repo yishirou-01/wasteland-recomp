@@ -41,6 +41,13 @@ extern "C" void ThawCheckPause() {
   }
 }
 
+// Fast lock-free squared distance multiplier for CSuspendComponent & Model LOD
+// (patched into sub_82100330 and sub_82100118). 1.0 = vanilla Xbox 360.
+static std::atomic<float> g_thaw_draw_dist_sq_scale{1.0f};
+extern "C" float ThawGetDrawDistSqScale() {
+  return g_thaw_draw_dist_sq_scale.load(std::memory_order_relaxed);
+}
+
 namespace thaw_menu {
 
 // Xbox 360-faithful default values shared between CVar definitions and ResetDefaults().
@@ -165,6 +172,8 @@ REXCVAR_DEFINE_DOUBLE(thaw_native_film_grain, 0.0, "THAW/Native",
                       "Cinematic animated film grain intensity (0.0..0.5)");
 REXCVAR_DEFINE_DOUBLE(thaw_native_chromatic_aberration, 0.0, "THAW/Native",
                       "Radial chromatic aberration intensity (0.0..1.0)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_draw_distance, 1.0, "THAW/Native",
+                      "NPC & dynamic object draw/suspend distance multiplier (1.0..10.0)");
 
 namespace {
 
@@ -313,6 +322,9 @@ rex::graphics::NativeVisualSettings BuildVisualSettings(bool apply_env_overrides
       std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_film_grain)), 0.0f, 0.5f);
   s.chromatic_aberration =
       std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_chromatic_aberration)), 0.0f, 1.0f);
+  const float dd_scale =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_draw_distance)), 1.0f, 10.0f);
+  g_thaw_draw_dist_sq_scale.store(dd_scale * dd_scale, std::memory_order_relaxed);
 
   if (apply_env_overrides) {
     if (const char* env = std::getenv("THAW_NATIVE_RES_SCALE"); env && *env) {
@@ -1088,6 +1100,28 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
     ImGui::TextDisabled("%s", Tr("Auto adapts 3D to the actual window size without stretching (Ultrawide Hor+).",
                                  "Auto adapta el 3D al tamaño real de la ventana sin estirarlo (Ultrawide Hor+)."));
 
+    // 4b. Live Object & NPC Draw Distance (CSuspendComponent + Model LOD)
+    SectionHeader(Tr("OBJECT & NPC DRAW DISTANCE", "DISTANCIA DE VISIÓN (NPCS Y OBJETOS)"),
+                  Tr("LIVE", "EN VIVO"));
+    const float cur_dd =
+        std::clamp(float(REXCVAR_GET(thaw_native_draw_distance)), 1.0f, 10.0f);
+    const float dd_vals[] = {1.0f, 2.0f, 3.0f, 5.0f, 10.0f};
+    const char* dd_labels[] = {"1x (360)", "2x", "3x", "5x", "Max (10x)"};
+    const float dd_w = (ImGui::GetContentRegionAvail().x - 32.0f) / 5.0f;
+    for (int i = 0; i < 5; ++i) {
+      if (i > 0) ImGui::SameLine();
+      if (SegmentedButton(dd_labels[i], std::abs(cur_dd - dd_vals[i]) < 0.25f, dd_w)) {
+        REXCVAR_SET(thaw_native_draw_distance, double(dd_vals[i]));
+        PushVisualSettings();
+        dirty_ = true;
+        ShowToast(std::string(Tr("Draw distance: ", "Distancia de visión: ")) + dd_labels[i]);
+      }
+    }
+    ImGui::TextDisabled(
+        "%s",
+        Tr("Increases how far NPCs, pedestrians, and physics props stay visible without popping out.",
+           "Aumenta qué tan lejos se mantienen visibles NPCs, peatones y objetos empujables sin desaparecer."));
+
     // 5. Native Compute SSAO (Ambient Occlusion)
     SectionHeader(Tr("CEL-SHADING / COMIC MODE", "MODO CEL-SHADING / CÓMIC"),
                   Tr("LIVE · JET SET / BORDERLANDS", "EN VIVO · JET SET / BORDERLANDS"));
@@ -1772,6 +1806,7 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
     REXCVAR_SET(thaw_native_color_temp, 0.0);
     REXCVAR_SET(thaw_native_film_grain, 0.0);
     REXCVAR_SET(thaw_native_chromatic_aberration, 0.0);
+    REXCVAR_SET(thaw_native_draw_distance, 1.0);
     REXCVAR_SET(thaw_native_ssao_intensity, defaults::kNativeSsaoIntensity);
     REXCVAR_SET(thaw_native_ssao_radius, defaults::kNativeSsaoRadius);
     REXCVAR_SET(thaw_native_fov, defaults::kNativeFov);

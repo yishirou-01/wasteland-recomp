@@ -109,7 +109,7 @@ The graphical launcher (**EN / ES**) will guide you through the one-time automat
 
 1. **Extract & Verify Game Data:** Extracts your Xbox 360 `.iso` into `extracted_iso/` (built-in pure-Python XDVDFS extractor — no external ISO tools required) and verifies `default.xex` via SHA-256.
 2. **Build Patched ReXGlue SDK:** Clones upstream ReXGlue SDK, applies the THAW Native Vulkan patches, and builds the SDK locally (~2–4 minutes, one-time).
-3. **Recompile & Build THAW:** Statically recompiles your `default.xex`, applies all 36 THAW runtime/save/audio patches, and compiles the native `thaw` executable.
+3. **Recompile & Build THAW:** Statically recompiles your `default.xex`, applies all 38 THAW runtime/save/audio/draw-distance patches, and compiles the native `thaw` executable.
 
 #### 3. Play!
 
@@ -141,7 +141,7 @@ By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 
   - **Volumetric Sun Shafts (God Rays)** & **Cinematic Bokeh Depth of Field (DoF)**
   - **Cel-Shading / Comic-Book Mode** (depth/normal ink outlines + stepped shading)
   - **Animated Film Grain** & **Radial Chromatic Aberration**
-- **Camera & Display:** **FOV** slider, **Ultrawide Hor+** aspect ratios (`16:9`, `16:10`, `21:9`, `32:9`), and Fullscreen toggle.
+- **Camera & Display:** **FOV** slider, **Ultrawide Hor+** aspect ratios (`16:9`, `16:10`, `21:9`, `32:9`), **Object & NPC Draw Distance** (`1x`–`10x` live), and Fullscreen toggle.
 - **Quality of Life:** Skip Intro Movies toggle, live **`EN | ES`** menu language switch, Keyboard/Mouse & Gamepad keybind editor, and a full **Reset to Xbox 360 Defaults** button.
 
 ### THAW Mod Studio
@@ -283,7 +283,7 @@ El lanzador gráfico (**EN / ES**) realiza toda la configuración inicial de for
 
 1. **Extraer y Verificar Datos del Juego:** extrae tu `.iso` de Xbox 360 en `extracted_iso/` (extractor XDVDFS integrado en Python puro, sin herramientas externas) y verifica `default.xex` por SHA-256.
 2. **Compilar el SDK ReXGlue Parcheado:** clona el SDK oficial de ReXGlue, aplica los parches de THAW Nativo Vulkan y compila el SDK localmente (~2–4 minutos, solo la primera vez).
-3. **Recompilar y Compilar THAW:** recompila estáticamente tu `default.xex`, aplica los 36 parches de runtime/guardado/audio de THAW y genera el ejecutable nativo `thaw`.
+3. **Recompilar y Compilar THAW:** recompila estáticamente tu `default.xex`, aplica los 38 parches de runtime/guardado/audio/distancia de visión de THAW y genera el ejecutable nativo `thaw`.
 
 #### 3. ¡A jugar!
 
@@ -315,7 +315,7 @@ Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbo
   - **Rayos de Sol Volumétricos (God Rays)** y **Profundidad de Campo Bokeh (DoF)**
   - **Modo Cel-Shading / Cómic** (contornos de tinta por profundidad/normales + bandas tonales)
   - **Film Grain Animado** y **Aberración Cromática Radial**
-- **Cámara y Pantalla:** deslizador de **FOV**, relación de aspecto **Ultrawide Hor+** (`16:9`, `16:10`, `21:9`, `32:9`) y pantalla completa.
+- **Cámara y Pantalla:** deslizador de **FOV**, relación de aspecto **Ultrawide Hor+** (`16:9`, `16:10`, `21:9`, `32:9`), **Distancia de Visión de NPCs y Objetos** (`1x`–`10x` en vivo) y pantalla completa.
 - **Calidad de Vida:** saltar videos de intro, cambio de idioma del menú **`EN | ES`** en vivo, editor de controles (Teclado/Mouse y Gamepad) y botón **Restablecer valores de Xbox 360**.
 
 ### THAW Mod Studio

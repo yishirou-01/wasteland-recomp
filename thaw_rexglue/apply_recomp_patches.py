@@ -1132,6 +1132,48 @@ PATCHES = [
             ),
         ],
     },
+    # 37. Live Object/NPC Suspend Distance Multiplier (CSuspendComponent::UpdateAll)
+    {
+        "name": "suspend_distance_scale",
+        "anchor": "DEFINE_REX_FUNC(sub_82100330) {",
+        "marker": "ThawGetDrawDistSqScale()",
+        "decls": ['extern "C" float ThawGetDrawDistSqScale();'],
+        "replacements": [
+            (
+                "\t// lfs f13,32(r31)\n"
+                "\tctx.fpscr.disableFlushMode();\n"
+                "\ttemp.u32 = REX_LOAD_U32(ctx.r31.u32 + 32);\n"
+                "\tctx.f13.f64 = double(temp.f32);",
+                "\t// lfs f13,32(r31)\n"
+                "\tctx.fpscr.disableFlushMode();\n"
+                "\ttemp.u32 = REX_LOAD_U32(ctx.r31.u32 + 32);\n"
+                "\tctx.f13.f64 = double(temp.f32) * double(ThawGetDrawDistSqScale());",
+            ),
+        ],
+    },
+    # 38. Live Object/NPC Model Visibility LOD Distance Multiplier (CSuspendComponent::CheckModelActive)
+    {
+        "name": "model_lod_distance_scale",
+        "anchor": "DEFINE_REX_FUNC(sub_82100118) {",
+        "marker": "ThawGetDrawDistSqScale()",
+        "decls": ['extern "C" float ThawGetDrawDistSqScale();'],
+        "replacements": [
+            (
+                "\t// lfs f0,56(r29)\n"
+                "\tctx.fpscr.disableFlushMode();\n"
+                "\ttemp.u32 = REX_LOAD_U32(ctx.r29.u32 + 56);\n"
+                "\tctx.f0.f64 = double(temp.f32);\n"
+                "\t// fmuls f0,f0,f0\n"
+                "\tctx.f0.f64 = double(float(ctx.f0.f64 * ctx.f0.f64));",
+                "\t// lfs f0,56(r29)\n"
+                "\tctx.fpscr.disableFlushMode();\n"
+                "\ttemp.u32 = REX_LOAD_U32(ctx.r29.u32 + 56);\n"
+                "\tctx.f0.f64 = double(temp.f32);\n"
+                "\t// fmuls f0,f0,f0\n"
+                "\tctx.f0.f64 = double(float(ctx.f0.f64 * ctx.f0.f64)) * double(ThawGetDrawDistSqScale());",
+            ),
+        ],
+    },
 ]
 
 

@@ -2036,7 +2036,7 @@ index 20a2cd84..b3dbe5e8 100644
    if (!SDL_ResumeAudioDevice(sdl_device)) {
      REXAPU_ERROR("SDL_ResumeAudioDevice() failed: {}", SDL_GetError());
 diff --git a/src/audio/xma_context.cpp b/src/audio/xma_context.cpp
-index 11b83bea..9fab5cd0 100644
+index 11b83bea..dd63c849 100644
 --- a/src/audio/xma_context.cpp
 +++ b/src/audio/xma_context.cpp
 @@ -40,6 +40,16 @@ namespace rex::audio {
@@ -2170,6 +2170,78 @@ index 11b83bea..9fab5cd0 100644
    ResetDecoderState();
    auto context_ptr = memory()->TranslateVirtual(guest_ptr());
    std::memset(context_ptr, 0, sizeof(XMA_CONTEXT_DATA));
+@@ -244,7 +347,10 @@ void XmaContext::UpdateLoopStatus(XMA_CONTEXT_DATA* data) {
+   const uint32_t loop_start = std::max(kBitsPerPacketHeader, data->loop_start);
+   const uint32_t loop_end = std::max(kBitsPerPacketHeader, data->loop_end);
+ 
+-  if (data->input_buffer_read_offset != loop_end) {
++  const bool reached_end = (loop_end > loop_start)
++                               ? (data->input_buffer_read_offset >= loop_end)
++                               : (data->input_buffer_read_offset == loop_end);
++  if (!reached_end) {
+     return;
+   }
+ 
+@@ -584,6 +690,29 @@ void XmaContext::Decode(XMA_CONTEXT_DATA* data) {
+     relative_offset = packet_first_frame_offset;
+   }
+ 
++  // Re-evaluate loop_end AFTER aligning to packet_first_frame_offset, and accept
++  // >= loop_end when loop_end > loop_start so packet-boundary offsets never miss
++  // the loop point and silently kill looping SFX (e.g., long rail grinds).
++  if (data->loop_count > 0) {
++    const uint32_t loop_start = std::max(kBitsPerPacketHeader, data->loop_start);
++    const uint32_t loop_end = std::max(kBitsPerPacketHeader, data->loop_end);
++    is_loop_end_frame = (loop_end > loop_start) ? (data->input_buffer_read_offset >= loop_end)
++                                                : (data->input_buffer_read_offset == loop_end);
++  }
++
++  auto try_wrap_loop_at_eof = [&](XMA_CONTEXT_DATA* d) -> bool {
++    if (d->loop_count == 0) return false;
++    const bool other_valid =
++        (d->current_buffer == 0) ? (d->input_buffer_1_valid != 0) : (d->input_buffer_0_valid != 0);
++    if (other_valid) return false;
++    d->input_buffer_read_offset = std::max(kBitsPerPacketHeader, d->loop_start);
++    loop_start_skip_pending_ = true;
++    if (d->loop_count < 255) {
++      d->loop_count--;
++    }
++    return true;
++  };
++
+   const uint8_t skip_count = xma::GetPacketSkipCount(packet);
+ 
+   // Full packet skip (0xFF) -- no new frames begin in this packet.
+@@ -591,6 +720,9 @@ void XmaContext::Decode(XMA_CONTEXT_DATA* data) {
+     uint32_t next_input_offset =
+         GetNextPacketReadOffset(current_input_buffer, packet_index + 1, current_input_packet_count);
+     if (next_input_offset == kBitsPerPacketHeader) {
++      if (try_wrap_loop_at_eof(data)) {
++        return;
++      }
+       SwapInputBuffer(data);
+     }
+     data->input_buffer_read_offset = next_input_offset;
+@@ -605,6 +737,9 @@ void XmaContext::Decode(XMA_CONTEXT_DATA* data) {
+   if (packet_info.current_frame_size_ == 0) {
+     const uint8_t* next_packet = GetNextPacket(data, next_packet_index, current_input_packet_count);
+     if (!next_packet) {
++      if (try_wrap_loop_at_eof(data)) {
++        return;
++      }
+       SwapInputBuffer(data);
+       return;
+     }
+@@ -726,6 +861,9 @@ void XmaContext::Decode(XMA_CONTEXT_DATA* data) {
+       GetNextPacketReadOffset(current_input_buffer, next_packet_index, current_input_packet_count);
+ 
+   if (next_input_offset == kBitsPerPacketHeader) {
++    if (try_wrap_loop_at_eof(data)) {
++      return;
++    }
+     SwapInputBuffer(data);
+     if (data->IsAnyInputBufferValid()) {
+       next_input_offset = xma::GetPacketFrameOffset(
 diff --git a/src/core/memory_posix.cpp b/src/core/memory_posix.cpp
 index b52bf39c..89f8e743 100644
 --- a/src/core/memory_posix.cpp
@@ -8252,10 +8324,10 @@ index 00000000..192e0962
 +}  // namespace rex::graphics::native::cel_shaders
 diff --git a/src/graphics/native/native_command_processor.cpp b/src/graphics/native/native_command_processor.cpp
 new file mode 100644
-index 00000000..48359a15
+index 00000000..ec96f514
 --- /dev/null
 +++ b/src/graphics/native/native_command_processor.cpp
-@@ -0,0 +1,4689 @@
+@@ -0,0 +1,4693 @@
 +#include "native_command_processor.h"
 +
 +#include "native_graphics_system.h"
@@ -9896,8 +9968,12 @@ index 00000000..48359a15
 +              draw.pipeline = pipeline;
 +              draw.pipeline_samples = native_system_->ActiveMsaaSamples();
 +              draw.layout = handles.layout;
-+              draw.is_2d = prim_type == xenos::PrimitiveType::kQuadList ||
-+                           prim_type == xenos::PrimitiveType::kRectangleList;
++              const bool z_enable =
++                  register_file_ && register_file_->Get<reg::RB_DEPTHCONTROL>().z_enable != 0;
++              // 3D billboard particles (grind sparks, smoke, dust, spray) use kQuadList
++              // with Z_ENABLE=1, whereas 2D UI/HUD/Bink quads have Z_ENABLE=0.
++              draw.is_2d = (prim_type == xenos::PrimitiveType::kRectangleList) ||
++                           (prim_type == xenos::PrimitiveType::kQuadList && !z_enable);
 +              draw.pass_key = handles.render_pass_key;
 +              if (handles.render_pass_key == kShadowPassKey) {
 +                // The guest renders the two shadow cycles back to back; the first
@@ -13190,10 +13266,10 @@ index 00000000..8ebabf84
 +}  // namespace rex::graphics::native
 diff --git a/src/graphics/native/native_game_pipeline.cpp b/src/graphics/native/native_game_pipeline.cpp
 new file mode 100644
-index 00000000..1238fea0
+index 00000000..fe5a1091
 --- /dev/null
 +++ b/src/graphics/native/native_game_pipeline.cpp
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,184 @@
 +#include "native_game_pipeline.h"
 +
 +#include <cstdlib>
@@ -13218,7 +13294,8 @@ index 00000000..1238fea0
 +                                    bool cull_front, bool cull_back, bool front_face_clockwise,
 +                                    uint64_t native_state, VkPrimitiveTopology topology,
 +                                    uint32_t viewport_width, uint32_t viewport_height,
-+                                    VkSampleCountFlagBits samples) {
++                                    VkSampleCountFlagBits samples,
++                                    VkPipelineCache pipeline_cache) {
 +  if (!device_ || !render_pass || !layout || !vertex_code || !pixel_code) return false;
 +  const auto& functions = device_->functions();
 +
@@ -13364,7 +13441,7 @@ index 00000000..1238fea0
 +  create_info.renderPass = render_pass;
 +  create_info.subpass = 0;
 +  const VkResult result = functions.vkCreateGraphicsPipelines(
-+      device_->device(), VK_NULL_HANDLE, 1, &create_info, nullptr, &pipeline_);
++      device_->device(), pipeline_cache, 1, &create_info, nullptr, &pipeline_);
 +  functions.vkDestroyShaderModule(device_->device(), vertex_module, nullptr);
 +  functions.vkDestroyShaderModule(device_->device(), pixel_module, nullptr);
 +  if (result != VK_SUCCESS) {
@@ -13379,10 +13456,10 @@ index 00000000..1238fea0
 +}  // namespace rex::graphics::native
 diff --git a/src/graphics/native/native_game_pipeline.h b/src/graphics/native/native_game_pipeline.h
 new file mode 100644
-index 00000000..fe3f83e0
+index 00000000..1c988ad9
 --- /dev/null
 +++ b/src/graphics/native/native_game_pipeline.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,38 @@
 +#pragma once
 +/**
 + * Native pipeline built from the game's translated SPIR-V and the captured
@@ -13411,7 +13488,8 @@ index 00000000..fe3f83e0
 +                  bool front_face_clockwise = true, uint64_t native_state = 0,
 +                  VkPrimitiveTopology topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
 +                  uint32_t viewport_width = 1280, uint32_t viewport_height = 720,
-+                  VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT);
++                  VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT,
++                  VkPipelineCache pipeline_cache = VK_NULL_HANDLE);
 +  VkPipeline pipeline() const { return pipeline_; }
 +
 + private:
@@ -13546,14 +13624,16 @@ index 00000000..d2c90e9b
 +}  // namespace rex::graphics::native
 diff --git a/src/graphics/native/native_graphics_system.cpp b/src/graphics/native/native_graphics_system.cpp
 new file mode 100644
-index 00000000..7b8e5bdf
+index 00000000..4bc988e7
 --- /dev/null
 +++ b/src/graphics/native/native_graphics_system.cpp
-@@ -0,0 +1,1441 @@
+@@ -0,0 +1,1643 @@
 +#include "native_graphics_system.h"
 +
 +#include <cstdlib>
 +#include <cstring>
++#include <filesystem>
++#include <fstream>
 +
 +#include "native_3d_test.h"
 +
@@ -13563,9 +13643,12 @@ index 00000000..7b8e5bdf
 +#include <rex/logging.h>
 +#include <rex/ui/graphics_provider.h>
 +#include <rex/ui/presenter.h>
++#include <rex/ui/vulkan/instance.h>
 +#include <rex/ui/vulkan/util.h>
 +#include <rex/ui/windowed_app_context.h>
 +#include <rex/system/native_interface.h>
++
++REXCVAR_DECLARE(bool, async_shader_compilation);
 +
 +namespace rex::graphics::native {
 +
@@ -13781,6 +13864,10 @@ index 00000000..7b8e5bdf
 +}
 +
 +void NativeGraphicsSystem::Shutdown() {
++  StopPipelineWorkers();
++  game_pipelines_.clear();
++  game_pipeline_3d_ = nullptr;
++  SaveAndDestroyPipelineCache();
 +  if (skinned_renderer_) {
 +    skinned_renderer_->Shutdown();
 +    skinned_renderer_.reset();
@@ -14235,29 +14322,222 @@ index 00000000..7b8e5bdf
 +  return true;
 +}
 +
++VkPipelineCache NativeGraphicsSystem::EnsurePipelineCache(
++    const ui::vulkan::VulkanDevice* device) {
++  if (vk_pipeline_cache_attempted_ || !device) return vk_pipeline_cache_;
++  vk_pipeline_cache_attempted_ = true;
++  const auto* instance = device->vulkan_instance();
++  if (!instance || !instance->functions().vkGetDeviceProcAddr) return VK_NULL_HANDLE;
++  auto pfn_create = reinterpret_cast<PFN_vkCreatePipelineCache>(
++      instance->functions().vkGetDeviceProcAddr(device->device(), "vkCreatePipelineCache"));
++  if (!pfn_create) return VK_NULL_HANDLE;
++
++  const char* xdg = std::getenv("XDG_CACHE_HOME");
++  const char* home = std::getenv("HOME");
++  std::filesystem::path cache_dir;
++  if (xdg && *xdg) {
++    cache_dir = std::filesystem::path(xdg) / "wasteland-recomp";
++  } else if (home && *home) {
++    cache_dir = std::filesystem::path(home) / ".cache" / "wasteland-recomp";
++  }
++  std::vector<uint8_t> initial_data;
++  if (!cache_dir.empty()) {
++    std::error_code ec;
++    std::filesystem::create_directories(cache_dir, ec);
++    pipeline_cache_path_ = (cache_dir / "native_pipeline_cache.bin").string();
++    std::ifstream in(pipeline_cache_path_, std::ios::binary | std::ios::ate);
++    if (in) {
++      const auto sz = in.tellg();
++      if (sz > 0 && sz < 128 * 1024 * 1024) {
++        initial_data.resize(size_t(sz));
++        in.seekg(0, std::ios::beg);
++        in.read(reinterpret_cast<char*>(initial_data.data()), sz);
++      }
++    }
++  }
++
++  VkPipelineCacheCreateInfo ci{};
++  ci.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
++  ci.initialDataSize = initial_data.size();
++  ci.pInitialData = initial_data.empty() ? nullptr : initial_data.data();
++  if (pfn_create(device->device(), &ci, nullptr, &vk_pipeline_cache_) == VK_SUCCESS) {
++    REXLOG_CAT_INFO(::rex::log::core(),
++                    "[NATIVE3D] VkPipelineCache ready ({} KB loaded from disk)",
++                    initial_data.size() / 1024);
++  } else {
++    vk_pipeline_cache_ = VK_NULL_HANDLE;
++  }
++  return vk_pipeline_cache_;
++}
++
++void NativeGraphicsSystem::SaveAndDestroyPipelineCache() {
++  if (!vk_pipeline_cache_ || !provider()) return;
++  auto* vulkan_provider = static_cast<ui::vulkan::VulkanProvider*>(provider());
++  const auto* device = vulkan_provider ? vulkan_provider->vulkan_device() : nullptr;
++  if (!device) return;
++  const auto* instance = device->vulkan_instance();
++  if (!instance || !instance->functions().vkGetDeviceProcAddr) return;
++  auto pfn_get = reinterpret_cast<PFN_vkGetPipelineCacheData>(
++      instance->functions().vkGetDeviceProcAddr(device->device(), "vkGetPipelineCacheData"));
++  auto pfn_destroy = reinterpret_cast<PFN_vkDestroyPipelineCache>(
++      instance->functions().vkGetDeviceProcAddr(device->device(), "vkDestroyPipelineCache"));
++
++  if (pfn_get && !pipeline_cache_path_.empty()) {
++    size_t sz = 0;
++    if (pfn_get(device->device(), vk_pipeline_cache_, &sz, nullptr) == VK_SUCCESS && sz > 0 &&
++        sz < 128 * 1024 * 1024) {
++      std::vector<uint8_t> buf(sz);
++      if (pfn_get(device->device(), vk_pipeline_cache_, &sz, buf.data()) == VK_SUCCESS) {
++        const std::string tmp = pipeline_cache_path_ + ".tmp";
++        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
++        if (out) {
++          out.write(reinterpret_cast<const char*>(buf.data()), std::streamsize(sz));
++          out.close();
++          std::error_code ec;
++          std::filesystem::rename(tmp, pipeline_cache_path_, ec);
++          REXLOG_CAT_INFO(::rex::log::core(),
++                          "[NATIVE3D] saved VkPipelineCache ({} KB) to {}",
++                          sz / 1024, pipeline_cache_path_);
++        }
++      }
++    }
++  }
++  if (pfn_destroy) {
++    pfn_destroy(device->device(), vk_pipeline_cache_, nullptr);
++  }
++  vk_pipeline_cache_ = VK_NULL_HANDLE;
++}
++
++void NativeGraphicsSystem::EnsurePipelineWorkers() {
++  if (!pipeline_workers_.empty()) return;
++  pipeline_workers_stop_ = false;
++  for (int i = 0; i < 2; ++i) {
++    pipeline_workers_.emplace_back(&NativeGraphicsSystem::PipelineWorkerLoop, this);
++  }
++}
++
++void NativeGraphicsSystem::StopPipelineWorkers() {
++  if (pipeline_workers_.empty()) return;
++  {
++    std::lock_guard<std::mutex> lk(pipeline_worker_mutex_);
++    pipeline_workers_stop_ = true;
++    pipeline_job_queue_.clear();
++  }
++  pipeline_worker_cv_.notify_all();
++  for (auto& t : pipeline_workers_) {
++    if (t.joinable()) t.join();
++  }
++  pipeline_workers_.clear();
++  completed_pipelines_.clear();
++  pending_pipeline_keys_.clear();
++  has_completed_pipelines_.store(false, std::memory_order_relaxed);
++}
++
++void NativeGraphicsSystem::PipelineWorkerLoop() {
++  while (true) {
++    PendingPipelineJob job;
++    {
++      std::unique_lock<std::mutex> lk(pipeline_worker_mutex_);
++      pipeline_worker_cv_.wait(
++          lk, [this] { return pipeline_workers_stop_ || !pipeline_job_queue_.empty(); });
++      if (pipeline_workers_stop_) return;
++      job = std::move(pipeline_job_queue_.front());
++      pipeline_job_queue_.pop_front();
++    }
++    auto pipeline = std::make_unique<NativeGamePipeline>(job.device);
++    const bool ok = pipeline->Initialize(
++        job.render_pass, job.layout, job.vs_code.data(), job.vs_code.size(), job.ps_code.data(),
++        job.ps_code.size(), job.cull_front, job.cull_back, job.front_face_clockwise,
++        job.native_state, job.topology, 1280, 720, job.samples, vk_pipeline_cache_);
++    {
++      std::lock_guard<std::mutex> lk(pipeline_worker_mutex_);
++      if (!pipeline_workers_stop_) {
++        completed_pipelines_.emplace_back(job.key, ok ? std::move(pipeline) : nullptr);
++        has_completed_pipelines_.store(true, std::memory_order_release);
++      }
++    }
++  }
++}
++
 +NativeGamePipeline* NativeGraphicsSystem::GetOrCreateGamePipeline(
 +    VkPipelineLayout layout, uint64_t vs_hash, uint64_t ps_hash, const void* vertex_code,
 +    size_t vertex_code_size, const void* pixel_code, size_t pixel_code_size, bool cull_front,
 +    bool cull_back, bool front_face_clockwise, uint64_t native_state,
 +    VkPrimitiveTopology topology, uint32_t viewport_width, uint32_t viewport_height) {
++  (void)viewport_width;
++  (void)viewport_height;
 +  if (!provider()) return nullptr;
++
++  // Fast-path drain of any asynchronously finished pipelines (lock-free check).
++  if (has_completed_pipelines_.load(std::memory_order_acquire)) {
++    std::vector<std::pair<GamePipelineKey, std::unique_ptr<NativeGamePipeline>>> finished;
++    {
++      std::lock_guard<std::mutex> lk(pipeline_worker_mutex_);
++      finished.swap(completed_pipelines_);
++      has_completed_pipelines_.store(false, std::memory_order_relaxed);
++    }
++    for (auto& [k, pipe] : finished) {
++      pending_pipeline_keys_.erase(k);
++      if (pipe) {
++        auto* ptr = pipe.get();
++        game_pipelines_.emplace(k, std::move(pipe));
++        if (!game_pipeline_3d_) game_pipeline_3d_ = ptr;
++      }
++    }
++  }
++
 +  const VkSampleCountFlagBits samples = ActiveMsaaSamples();
++  // Viewport & scissor are VK_DYNAMIC_STATE_VIEWPORT/SCISSOR, so exclude viewport
++  // dimensions from state_key to avoid redundant duplicate pipeline compilations.
 +  const uint64_t state_key = (cull_front ? 1u : 0u) | (cull_back ? 2u : 0u) |
 +                             (front_face_clockwise ? 4u : 0u) ^ (native_state << 3) ^
-+                             (uint64_t(topology) << 35) ^ (uint64_t(samples) << 38) ^
-+                             (uint64_t(viewport_width) << 42) ^ (uint64_t(viewport_height) << 53);
++                             (uint64_t(topology) << 35) ^ (uint64_t(samples) << 38);
 +  const GamePipelineKey key{layout, vs_hash ^ (state_key << 1), ps_hash};
 +  auto it = game_pipelines_.find(key);
 +  if (it != game_pipelines_.end()) return it->second.get();
++
 +  Native3DTarget* rp_target = EnsureSampledTarget(samples);
 +  if (!rp_target) return nullptr;
 +  auto* vulkan_provider = static_cast<ui::vulkan::VulkanProvider*>(provider());
 +  if (!vulkan_provider || !vulkan_provider->vulkan_device()) return nullptr;
-+  auto pipeline = std::make_unique<NativeGamePipeline>(vulkan_provider->vulkan_device());
++  const auto* device = vulkan_provider->vulkan_device();
++  VkPipelineCache cache = EnsurePipelineCache(device);
++
++  if (REXCVAR_GET(async_shader_compilation) && vertex_code && pixel_code &&
++      vertex_code_size > 0 && pixel_code_size > 0) {
++    if (pending_pipeline_keys_.find(key) != pending_pipeline_keys_.end()) {
++      return nullptr;
++    }
++    pending_pipeline_keys_.insert(key);
++    EnsurePipelineWorkers();
++    PendingPipelineJob job;
++    job.key = key;
++    job.device = device;
++    job.render_pass = rp_target->render_pass();
++    job.layout = layout;
++    job.vs_code.assign(static_cast<const uint8_t*>(vertex_code),
++                       static_cast<const uint8_t*>(vertex_code) + vertex_code_size);
++    job.ps_code.assign(static_cast<const uint8_t*>(pixel_code),
++                       static_cast<const uint8_t*>(pixel_code) + pixel_code_size);
++    job.cull_front = cull_front;
++    job.cull_back = cull_back;
++    job.front_face_clockwise = front_face_clockwise;
++    job.native_state = native_state;
++    job.topology = topology;
++    job.samples = samples;
++    {
++      std::lock_guard<std::mutex> lk(pipeline_worker_mutex_);
++      pipeline_job_queue_.push_back(std::move(job));
++    }
++    pipeline_worker_cv_.notify_one();
++    return nullptr;
++  }
++
++  auto pipeline = std::make_unique<NativeGamePipeline>(device);
 +  if (!pipeline->Initialize(rp_target->render_pass(), layout, vertex_code, vertex_code_size,
 +                            pixel_code, pixel_code_size, cull_front, cull_back,
-+                            front_face_clockwise, native_state, topology, viewport_width,
-+                            viewport_height, samples)) {
++                            front_face_clockwise, native_state, topology, 1280, 720, samples,
++                            cache)) {
 +    return nullptr;
 +  }
 +  auto* result = pipeline.get();
@@ -14993,10 +15273,10 @@ index 00000000..7b8e5bdf
 +}  // namespace rex::graphics::native
 diff --git a/src/graphics/native/native_graphics_system.h b/src/graphics/native/native_graphics_system.h
 new file mode 100644
-index 00000000..25b0da61
+index 00000000..7bca1cba
 --- /dev/null
 +++ b/src/graphics/native/native_graphics_system.h
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,305 @@
 +#pragma once
 +/**
 + * rexgpu-native: scaffold plugin.
@@ -15009,9 +15289,13 @@ index 00000000..25b0da61
 +
 +#include <array>
 +#include <atomic>
++#include <condition_variable>
++#include <deque>
 +#include <map>
 +#include <mutex>
++#include <thread>
 +#include <unordered_map>
++#include <unordered_set>
 +#include <vector>
 +#include <memory>
 +#include <tuple>
@@ -15208,6 +15492,40 @@ index 00000000..25b0da61
 +  };
 +  std::unordered_map<GamePipelineKey, std::unique_ptr<NativeGamePipeline>, GamePipelineKeyHasher>
 +      game_pipelines_;
++
++  // Persistent VkPipelineCache + async background compilation workers so zone
++  // transitions never stall the GPU thread on first-time shader compiles.
++  struct PendingPipelineJob {
++    GamePipelineKey key{};
++    const ui::vulkan::VulkanDevice* device = nullptr;
++    VkRenderPass render_pass = VK_NULL_HANDLE;
++    VkPipelineLayout layout = VK_NULL_HANDLE;
++    std::vector<uint8_t> vs_code;
++    std::vector<uint8_t> ps_code;
++    bool cull_front = false;
++    bool cull_back = true;
++    bool front_face_clockwise = true;
++    uint64_t native_state = 0;
++    VkPrimitiveTopology topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
++    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
++  };
++  VkPipelineCache EnsurePipelineCache(const ui::vulkan::VulkanDevice* device);
++  void SaveAndDestroyPipelineCache();
++  void EnsurePipelineWorkers();
++  void StopPipelineWorkers();
++  void PipelineWorkerLoop();
++
++  VkPipelineCache vk_pipeline_cache_ = VK_NULL_HANDLE;
++  bool vk_pipeline_cache_attempted_ = false;
++  std::string pipeline_cache_path_;
++  std::unordered_set<GamePipelineKey, GamePipelineKeyHasher> pending_pipeline_keys_;
++  std::mutex pipeline_worker_mutex_;
++  std::condition_variable pipeline_worker_cv_;
++  std::deque<PendingPipelineJob> pipeline_job_queue_;
++  std::vector<std::pair<GamePipelineKey, std::unique_ptr<NativeGamePipeline>>> completed_pipelines_;
++  std::atomic<bool> has_completed_pipelines_{false};
++  bool pipeline_workers_stop_ = false;
++  std::vector<std::thread> pipeline_workers_;
 +  VkDescriptorPool native_constant_pool_ = VK_NULL_HANDLE;
 +  VkDescriptorSet native_constant_set_ = VK_NULL_HANDLE;
 +  VkBuffer native_dummy_ubo_ = VK_NULL_HANDLE;
