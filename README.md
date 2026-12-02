@@ -129,14 +129,18 @@ By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 
 
 #### What You Can Configure in `F1` (All Live, No Restart Required)
 
-- **Internal Resolution Scale:** `1x` (720p Xbox 360), `2x` (1440p), or `3x` (**4K / 2160p**).
+- **1-Click Visual Presets:** **Xbox 360 Vanilla**, **California Sunset**, **Urban Night**, **90s Skate Video**, and **Jet Set / Comic**.
+- **Internal Resolution Scale:** `1x` (720p Xbox 360), `1.5x` (1080p), `2x` (1440p), or `3x` (**4K / 2160p**).
 - **Frame Rate Cap:** `30 FPS`, `60 FPS`, **`120 FPS`**, or **`144 FPS`**.
 - **Anti-Aliasing & Filtering:** Hardware **MSAA** (`1x` / `2x` / `4x`) and **Anisotropic Filtering** (up to `16x`).
-- **Shadows:** High-resolution shadow maps (`1x` up to `4x` / 4K shadows).
-- **Modern Post-Processing:**
-  - **Compute SSAO** (Screen-Space Ambient Occlusion)
-  - **Compute Bloom** (configurable intensity & threshold)
-  - **Color Grading** (Exposure, Contrast, Saturation, Color Temperature)
+- **Shadows & Ambient Occlusion:** High-resolution shadow maps (`1x`–`4x` / 4K shadows), **Horizon-Based GTAO**, and **Screen-Space Contact Shadows** (grounds skaters, wheels, boards, and rails).
+- **Modern Post-Processing (Vulkan Compute):**
+  - **ACES Filmic Tonemapping** + **Color Grading** (Exposure, Contrast, Saturation, Color Temperature, Vignette)
+  - **Cinematic Compute Bloom** (soft-knee LDR extraction + 2-pass wide Gaussian halo)
+  - **Atmospheric Distance Haze** (*LA Golden Hour*, *Coastal Mist*, *Sunset Dusk*)
+  - **Volumetric Sun Shafts (God Rays)** & **Cinematic Bokeh Depth of Field (DoF)**
+  - **Cel-Shading / Comic-Book Mode** (depth/normal ink outlines + stepped shading)
+  - **Animated Film Grain** & **Radial Chromatic Aberration**
 - **Camera & Display:** **FOV** slider, **Ultrawide Hor+** aspect ratios (`16:9`, `16:10`, `21:9`, `32:9`), and Fullscreen toggle.
 - **Quality of Life:** Skip Intro Movies toggle, live **`EN | ES`** menu language switch, Keyboard/Mouse & Gamepad keybind editor, and a full **Reset to Xbox 360 Defaults** button.
 
@@ -299,14 +303,18 @@ Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbo
 
 #### Opciones disponibles en `F1` (todas en vivo, sin reiniciar)
 
-- **Escala de Resolución Interna:** `1x` (720p Xbox 360), `2x` (1440p) o `3x` (**4K / 2160p**).
+- **Perfiles Visuales de 1 Clic:** **Xbox 360 Original**, **Atardecer California**, **Noche Urbana**, **Video Skate 90s** y **Jet Set / Cómic**.
+- **Escala de Resolución Interna:** `1x` (720p Xbox 360), `1.5x` (1080p), `2x` (1440p) o `3x` (**4K / 2160p**).
 - **Límite de FPS:** `30 FPS`, `60 FPS`, **`120 FPS`** o **`144 FPS`**.
 - **Antialiasing y Filtrado:** **MSAA** por hardware (`1x` / `2x` / `4x`) y **Filtrado Anisotrópico** (hasta `16x`).
-- **Sombras:** mapas de sombras en alta resolución (`1x` hasta `4x` / sombras 4K).
-- **Post-Procesado Moderno:**
-  - **SSAO por Compute** (Oclusión Ambiental en Espacio de Pantalla)
-  - **Bloom por Compute** (intensidad y umbral configurables)
-  - **Color Grading** (Exposición, Contraste, Saturación y Temperatura de Color)
+- **Sombras y Oclusión Ambiental:** mapas de sombras en alta resolución (`1x`–`4x` / sombras 4K), **GTAO por horizonte** y **Sombras de Contacto** (ancla skaters, ruedas, tablas y barandas al suelo).
+- **Post-Procesado Moderno (Vulkan Compute):**
+  - **Tonemapping ACES Filmic** + **Color Grading** (Exposición, Contraste, Saturación, Temperatura de Color y Viñeta)
+  - **Bloom Cinematográfico** (extracción soft-knee + doble pase Gaussiano amplio)
+  - **Niebla Atmosférica de Distancia** (*Atardecer LA*, *Brisa Costera*, *Crepúsculo*)
+  - **Rayos de Sol Volumétricos (God Rays)** y **Profundidad de Campo Bokeh (DoF)**
+  - **Modo Cel-Shading / Cómic** (contornos de tinta por profundidad/normales + bandas tonales)
+  - **Film Grain Animado** y **Aberración Cromática Radial**
 - **Cámara y Pantalla:** deslizador de **FOV**, relación de aspecto **Ultrawide Hor+** (`16:9`, `16:10`, `21:9`, `32:9`) y pantalla completa.
 - **Calidad de Vida:** saltar videos de intro, cambio de idioma del menú **`EN | ES`** en vivo, editor de controles (Teclado/Mouse y Gamepad) y botón **Restablecer valores de Xbox 360**.
 

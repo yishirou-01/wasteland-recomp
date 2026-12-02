@@ -117,6 +117,54 @@ REXCVAR_DEFINE_DOUBLE(thaw_native_fov, defaults::kNativeFov, "THAW/Native",
                       "Native 3D vertical field of view in degrees (45..110)");
 REXCVAR_DEFINE_INT32(thaw_native_aspect_mode, defaults::kNativeAspectMode, "THAW/Native",
                      "Aspect ratio mode: 0=16:9, 1=Auto(Window), 2=16:10, 3=21:9, 4=32:9");
+REXCVAR_DEFINE_BOOL(thaw_native_cel, false, "THAW/Native",
+                    "Enable native Vulkan Cel-Shading / Comic-Book mode");
+REXCVAR_DEFINE_DOUBLE(thaw_native_cel_outline, 1.0, "THAW/Native",
+                      "Cel-Shading ink outline strength (0.0..1.5)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_cel_thickness, 1.15, "THAW/Native",
+                      "Cel-Shading ink outline thickness (0.5..2.5)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_cel_bands, 5.0, "THAW/Native",
+                      "Cel-Shading tonal bands (0=outlines only, 2..8)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_cel_boost, 0.35, "THAW/Native",
+                      "Cel-Shading comic color boost (0.0..1.0)");
+REXCVAR_DEFINE_BOOL(thaw_native_godrays, false, "THAW/Native",
+                    "Enable Volumetric Sun Shafts (God Rays)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_godrays_intensity, 0.65, "THAW/Native",
+                      "God Rays intensity (0.0..1.5)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_godrays_decay, 0.94, "THAW/Native",
+                      "God Rays beam length / decay (0.85..0.99)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_godrays_sun_x, 0.50, "THAW/Native",
+                      "God Rays sun horizontal anchor (0.0..1.0)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_godrays_sun_y, 0.20, "THAW/Native",
+                      "God Rays sun vertical anchor (0.0..0.6)");
+REXCVAR_DEFINE_BOOL(thaw_native_dof, false, "THAW/Native",
+                    "Enable Cinematic Bokeh Depth of Field (DoF)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_dof_strength, 0.20, "THAW/Native",
+                      "DoF bokeh blur strength (0.0..2.0)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_dof_focus, 8.8, "THAW/Native",
+                      "DoF focus distance in meters (1.5..60.0)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_dof_range, 15.8, "THAW/Native",
+                      "DoF sharp focus range in meters (1.0..25.0)");
+REXCVAR_DEFINE_BOOL(thaw_native_fog, false, "THAW/Native",
+                    "Enable Atmospheric Distance Haze / Golden Hour Fog");
+REXCVAR_DEFINE_DOUBLE(thaw_native_fog_density, 0.55, "THAW/Native",
+                      "Atmospheric fog density (0.0..1.5)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_fog_start, 18.0, "THAW/Native",
+                      "Atmospheric fog start distance in meters (5.0..80.0)");
+REXCVAR_DEFINE_INT32(thaw_native_fog_preset, 0, "THAW/Native",
+                     "Atmospheric fog palette: 0=Golden Hour, 1=Coastal Mist, 2=Sunset Dusk");
+REXCVAR_DEFINE_BOOL(thaw_native_contact_shadows, false, "THAW/Native",
+                    "Enable Screen-Space Contact Shadows (skater/board grounding)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_contact_shadows_intensity, 0.65, "THAW/Native",
+                      "Screen-Space Contact Shadows strength (0.0..1.0)");
+REXCVAR_DEFINE_BOOL(thaw_native_aces, false, "THAW/Native",
+                    "Enable ACES Filmic Tonemapping");
+REXCVAR_DEFINE_DOUBLE(thaw_native_color_temp, 0.0, "THAW/Native",
+                      "Color temperature shift (-1.0 cool .. +1.0 warm)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_film_grain, 0.0, "THAW/Native",
+                      "Cinematic animated film grain intensity (0.0..0.5)");
+REXCVAR_DEFINE_DOUBLE(thaw_native_chromatic_aberration, 0.0, "THAW/Native",
+                      "Radial chromatic aberration intensity (0.0..1.0)");
 
 namespace {
 
@@ -226,6 +274,45 @@ rex::graphics::NativeVisualSettings BuildVisualSettings(bool apply_env_overrides
       std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_fov)), 45.0f, 110.0f);
   const int aspect_mode = std::clamp(int(REXCVAR_GET(thaw_native_aspect_mode)), 0, 4);
   s.aspect_ratio = ResolveAspectRatioForMode(aspect_mode, window_aspect);
+  s.cel_enabled = REXCVAR_GET(thaw_native_cel);
+  s.cel_outline = std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_cel_outline)), 0.0f, 1.5f);
+  s.cel_thickness =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_cel_thickness)), 0.5f, 2.5f);
+  s.cel_bands = std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_cel_bands)), 0.0f, 8.0f);
+  s.cel_color_boost =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_cel_boost)), 0.0f, 1.0f);
+  s.godrays_enabled = REXCVAR_GET(thaw_native_godrays);
+  s.godrays_intensity =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_godrays_intensity)), 0.0f, 1.5f);
+  s.godrays_decay =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_godrays_decay)), 0.85f, 0.99f);
+  s.godrays_sun_x =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_godrays_sun_x)), 0.0f, 1.0f);
+  s.godrays_sun_y =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_godrays_sun_y)), 0.0f, 0.6f);
+  s.dof_enabled = REXCVAR_GET(thaw_native_dof);
+  s.dof_strength =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_dof_strength)), 0.0f, 2.0f);
+  s.dof_focus_dist =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_dof_focus)), 1.5f, 60.0f);
+  s.dof_focus_range =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_dof_range)), 1.0f, 25.0f);
+  s.fog_enabled = REXCVAR_GET(thaw_native_fog);
+  s.fog_density =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_fog_density)), 0.0f, 1.5f);
+  s.fog_start =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_fog_start)), 5.0f, 80.0f);
+  s.fog_preset = std::clamp(int(REXCVAR_GET(thaw_native_fog_preset)), 0, 2);
+  s.contact_shadows_enabled = REXCVAR_GET(thaw_native_contact_shadows);
+  s.contact_shadows_intensity =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_contact_shadows_intensity)), 0.0f, 1.0f);
+  s.aces_enabled = REXCVAR_GET(thaw_native_aces);
+  s.color_temp =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_color_temp)), -1.0f, 1.0f);
+  s.film_grain =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_film_grain)), 0.0f, 0.5f);
+  s.chromatic_aberration =
+      std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_chromatic_aberration)), 0.0f, 1.0f);
 
   if (apply_env_overrides) {
     if (const char* env = std::getenv("THAW_NATIVE_RES_SCALE"); env && *env) {
@@ -748,6 +835,137 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
   }
 
   void DrawGraphicsPage() {
+    // 0. 1-Click Visual Presets
+    SectionHeader(Tr("VISUAL PRESETS (1-CLICK)", "PERFILES VISUALES (1 CLIC)"),
+                  Tr("LIVE", "EN VIVO"));
+    const float vp_w = (ImGui::GetContentRegionAvail().x - 24.0f) / 3.0f;
+    auto apply_visual_preset = [&](int id) {
+      // Start from clean baseline for post-effects
+      REXCVAR_SET(thaw_native_cel, false);
+      REXCVAR_SET(thaw_native_godrays, false);
+      REXCVAR_SET(thaw_native_dof, false);
+      REXCVAR_SET(thaw_native_fog, false);
+      REXCVAR_SET(thaw_native_ssao, false);
+      REXCVAR_SET(thaw_native_contact_shadows, false);
+      REXCVAR_SET(thaw_native_aces, false);
+      REXCVAR_SET(thaw_native_color_temp, 0.0);
+      REXCVAR_SET(thaw_native_film_grain, 0.0);
+      REXCVAR_SET(thaw_native_chromatic_aberration, 0.0);
+      REXCVAR_SET(thaw_native_exposure, defaults::kNativeExposure);
+      REXCVAR_SET(thaw_native_contrast, defaults::kNativeContrast);
+      REXCVAR_SET(thaw_native_saturation, defaults::kNativeSaturation);
+      REXCVAR_SET(thaw_native_vignette, defaults::kNativeVignette);
+      REXCVAR_SET(thaw_native_bloom, defaults::kNativeBloom);
+      REXCVAR_SET(thaw_native_bloom_threshold, defaults::kNativeBloomThreshold);
+      REXCVAR_SET(thaw_native_bloom_intensity, defaults::kNativeBloomIntensity);
+
+      const char* name = "Xbox 360 Vanilla";
+      if (id == 1) {
+        // California Sunset
+        name = Tr("California Sunset", "Atardecer California");
+        REXCVAR_SET(thaw_native_aces, true);
+        REXCVAR_SET(thaw_native_color_temp, 0.26);
+        REXCVAR_SET(thaw_native_bloom, true);
+        REXCVAR_SET(thaw_native_bloom_threshold, 0.72);
+        REXCVAR_SET(thaw_native_bloom_intensity, 0.55);
+        REXCVAR_SET(thaw_native_ssao, true);
+        REXCVAR_SET(thaw_native_ssao_intensity, 0.75);
+        REXCVAR_SET(thaw_native_ssao_radius, 1.05);
+        REXCVAR_SET(thaw_native_contact_shadows, true);
+        REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.65);
+        REXCVAR_SET(thaw_native_fog, true);
+        REXCVAR_SET(thaw_native_fog_preset, 0);
+        REXCVAR_SET(thaw_native_fog_density, 0.20);
+        REXCVAR_SET(thaw_native_fog_start, 18.0);
+        REXCVAR_SET(thaw_native_godrays, true);
+        REXCVAR_SET(thaw_native_godrays_intensity, 0.55);
+        REXCVAR_SET(thaw_native_dof, true);
+        REXCVAR_SET(thaw_native_dof_strength, 0.20);
+        REXCVAR_SET(thaw_native_dof_focus, 8.8);
+        REXCVAR_SET(thaw_native_dof_range, 15.8);
+        REXCVAR_SET(thaw_native_contrast, 1.04);
+        REXCVAR_SET(thaw_native_saturation, 0.80);
+        REXCVAR_SET(thaw_native_vignette, 0.10);
+      } else if (id == 2) {
+        // Urban Night
+        name = Tr("Urban Night", "Noche Urbana");
+        REXCVAR_SET(thaw_native_aces, true);
+        REXCVAR_SET(thaw_native_color_temp, -0.28);
+        REXCVAR_SET(thaw_native_bloom, true);
+        REXCVAR_SET(thaw_native_bloom_threshold, 0.68);
+        REXCVAR_SET(thaw_native_bloom_intensity, 0.70);
+        REXCVAR_SET(thaw_native_ssao, true);
+        REXCVAR_SET(thaw_native_ssao_intensity, 0.85);
+        REXCVAR_SET(thaw_native_ssao_radius, 1.10);
+        REXCVAR_SET(thaw_native_contact_shadows, true);
+        REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.75);
+        REXCVAR_SET(thaw_native_film_grain, 0.06);
+        REXCVAR_SET(thaw_native_chromatic_aberration, 0.08);
+        REXCVAR_SET(thaw_native_exposure, 1.08);
+        REXCVAR_SET(thaw_native_contrast, 0.88);
+        REXCVAR_SET(thaw_native_saturation, 0.65);
+        REXCVAR_SET(thaw_native_vignette, 0.22);
+      } else if (id == 3) {
+        // 90s Skate Video
+        name = Tr("90s Skate Video", "Video Skate 90s");
+        REXCVAR_SET(thaw_native_aces, true);
+        REXCVAR_SET(thaw_native_color_temp, 0.16);
+        REXCVAR_SET(thaw_native_bloom, true);
+        REXCVAR_SET(thaw_native_bloom_threshold, 0.74);
+        REXCVAR_SET(thaw_native_bloom_intensity, 0.48);
+        REXCVAR_SET(thaw_native_ssao, true);
+        REXCVAR_SET(thaw_native_ssao_intensity, 0.65);
+        REXCVAR_SET(thaw_native_contact_shadows, true);
+        REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.55);
+        REXCVAR_SET(thaw_native_film_grain, 0.24);
+        REXCVAR_SET(thaw_native_chromatic_aberration, 0.38);
+        REXCVAR_SET(thaw_native_contrast, 0.90);
+        REXCVAR_SET(thaw_native_saturation, 0.82);
+        REXCVAR_SET(thaw_native_vignette, 0.32);
+      } else if (id == 4) {
+        // Jet Set / Comic
+        name = Tr("Jet Set / Comic", "Jet Set / Cómic");
+        REXCVAR_SET(thaw_native_cel, true);
+        REXCVAR_SET(thaw_native_cel_outline, 1.0);
+        REXCVAR_SET(thaw_native_cel_thickness, 1.15);
+        REXCVAR_SET(thaw_native_cel_bands, 5.0);
+        REXCVAR_SET(thaw_native_cel_boost, 0.35);
+        REXCVAR_SET(thaw_native_ssao, true);
+        REXCVAR_SET(thaw_native_ssao_intensity, 0.60);
+        REXCVAR_SET(thaw_native_contact_shadows, true);
+        REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.50);
+        REXCVAR_SET(thaw_native_bloom, true);
+        REXCVAR_SET(thaw_native_bloom_threshold, 0.75);
+        REXCVAR_SET(thaw_native_bloom_intensity, 0.45);
+        REXCVAR_SET(thaw_native_exposure, 1.18);
+        REXCVAR_SET(thaw_native_contrast, 1.05);
+        REXCVAR_SET(thaw_native_saturation, 1.12);
+      }
+      PushVisualSettings();
+      dirty_ = true;
+      ShowToast(std::string(Tr("Preset applied: ", "Perfil aplicado: ")) + name);
+    };
+
+    if (SegmentedButton(Tr("Xbox 360 Vanilla", "Xbox 360 Original"), false, vp_w)) {
+      apply_visual_preset(0);
+    }
+    ImGui::SameLine();
+    if (SegmentedButton(Tr("California Sunset", "Atardecer California"), false, vp_w)) {
+      apply_visual_preset(1);
+    }
+    ImGui::SameLine();
+    if (SegmentedButton(Tr("Urban Night", "Noche Urbana"), false, vp_w)) {
+      apply_visual_preset(2);
+    }
+    const float vp_w2 = (ImGui::GetContentRegionAvail().x - 12.0f) * 0.5f;
+    if (SegmentedButton(Tr("90s Skate Video", "Video Skate 90s"), false, vp_w2)) {
+      apply_visual_preset(3);
+    }
+    ImGui::SameLine();
+    if (SegmentedButton(Tr("Jet Set / Comic", "Jet Set / Cómic"), false, vp_w2)) {
+      apply_visual_preset(4);
+    }
+
     // 1. Internal Resolution
     SectionHeader(Tr("INTERNAL 3D RESOLUTION", "RESOLUCIÓN INTERNA 3D"), Tr("LIVE", "EN VIVO"));
     const float cur_scale = EffectiveResScale();
@@ -871,17 +1089,196 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
                                  "Auto adapta el 3D al tamaño real de la ventana sin estirarlo (Ultrawide Hor+)."));
 
     // 5. Native Compute SSAO (Ambient Occlusion)
-    SectionHeader(Tr("AMBIENT OCCLUSION (SSAO)", "OCLUSIÓN AMBIENTAL (SSAO)"),
+    SectionHeader(Tr("CEL-SHADING / COMIC MODE", "MODO CEL-SHADING / CÓMIC"),
+                  Tr("LIVE · JET SET / BORDERLANDS", "EN VIVO · JET SET / BORDERLANDS"));
+    bool cel_on = REXCVAR_GET(thaw_native_cel);
+    if (ImGui::Checkbox(Tr("Enable Cel-Shading & Ink Outlines",
+                           "Activar Cel-Shading y Contornos de Tinta"),
+                        &cel_on)) {
+      REXCVAR_SET(thaw_native_cel, cel_on);
+      PushVisualSettings();
+      dirty_ = true;
+      ShowToast(cel_on ? Tr("Cel-Shading enabled", "Cel-Shading activado")
+                       : Tr("Cel-Shading disabled", "Cel-Shading desactivado"));
+    }
+    if (cel_on) {
+      float outline = std::clamp(float(REXCVAR_GET(thaw_native_cel_outline)), 0.0f, 1.5f);
+      float thick = std::clamp(float(REXCVAR_GET(thaw_native_cel_thickness)), 0.5f, 2.5f);
+      int bands = std::clamp(int(std::lround(REXCVAR_GET(thaw_native_cel_bands))), 0, 8);
+      float boost = std::clamp(float(REXCVAR_GET(thaw_native_cel_boost)), 0.0f, 1.0f);
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Ink Strength##cel", "Intensidad de Tinta##cel"),
+                             &outline, 0.0f, 1.5f, "%.2f")) {
+        REXCVAR_SET(thaw_native_cel_outline, double(outline));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Outline Thickness##cel", "Grosor de Contorno##cel"),
+                             &thick, 0.5f, 2.5f, "%.2f")) {
+        REXCVAR_SET(thaw_native_cel_thickness, double(thick));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderInt(Tr("Shading Bands (0=Outlines Only)##cel",
+                              "Bandas de Sombra (0=Solo Contornos)##cel"),
+                           &bands, 0, 8)) {
+        REXCVAR_SET(thaw_native_cel_bands, double(bands));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Comic Color Punch##cel", "Viveza de Color Cómic##cel"),
+                             &boost, 0.0f, 1.0f, "%.2f")) {
+        REXCVAR_SET(thaw_native_cel_boost, double(boost));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+    }
+
+    // Volumetric Sun Shafts (God Rays)
+    SectionHeader(Tr("VOLUMETRIC SUN SHAFTS (GOD RAYS)", "RAYOS DE SOL VOLUMÉTRICOS (GOD RAYS)"),
+                  Tr("LIVE · DEPTH", "EN VIVO · DEPTH"));
+    bool gr_on = REXCVAR_GET(thaw_native_godrays);
+    if (ImGui::Checkbox(Tr("Enable Volumetric God Rays", "Activar Rayos de Sol Volumétricos"),
+                        &gr_on)) {
+      REXCVAR_SET(thaw_native_godrays, gr_on);
+      PushVisualSettings();
+      dirty_ = true;
+      ShowToast(gr_on ? Tr("God Rays enabled", "God Rays activados")
+                      : Tr("God Rays disabled", "God Rays desactivados"));
+    }
+    if (gr_on) {
+      float gr_int = std::clamp(float(REXCVAR_GET(thaw_native_godrays_intensity)), 0.0f, 1.5f);
+      float gr_dec = std::clamp(float(REXCVAR_GET(thaw_native_godrays_decay)), 0.85f, 0.99f);
+      float gr_sx = std::clamp(float(REXCVAR_GET(thaw_native_godrays_sun_x)), 0.0f, 1.0f);
+      float gr_sy = std::clamp(float(REXCVAR_GET(thaw_native_godrays_sun_y)), 0.0f, 0.6f);
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Intensity##gr", "Intensidad##gr"), &gr_int, 0.0f, 1.5f, "%.2f")) {
+        REXCVAR_SET(thaw_native_godrays_intensity, double(gr_int));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Beam Length##gr", "Largo de Haces##gr"), &gr_dec, 0.85f, 0.99f,
+                             "%.2f")) {
+        REXCVAR_SET(thaw_native_godrays_decay, double(gr_dec));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Sun X##gr", "Sol Horizontal##gr"), &gr_sx, 0.0f, 1.0f, "%.2f")) {
+        REXCVAR_SET(thaw_native_godrays_sun_x, double(gr_sx));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Sun Y##gr", "Sol Vertical##gr"), &gr_sy, 0.0f, 0.6f, "%.2f")) {
+        REXCVAR_SET(thaw_native_godrays_sun_y, double(gr_sy));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+    }
+
+    // Cinematic Bokeh Depth of Field (DoF)
+    SectionHeader(Tr("CINEMATIC DEPTH OF FIELD (BOKEH)", "PROFUNDIDAD DE CAMPO (BOKEH)"),
+                  Tr("LIVE · DEPTH", "EN VIVO · DEPTH"));
+    bool dof_on = REXCVAR_GET(thaw_native_dof);
+    if (ImGui::Checkbox(Tr("Enable Bokeh Depth of Field", "Activar Profundidad de Campo (Bokeh)"),
+                        &dof_on)) {
+      REXCVAR_SET(thaw_native_dof, dof_on);
+      PushVisualSettings();
+      dirty_ = true;
+      ShowToast(dof_on ? Tr("Depth of Field enabled", "Depth of Field activado")
+                       : Tr("Depth of Field disabled", "Depth of Field desactivado"));
+    }
+    if (dof_on) {
+      float dof_str = std::clamp(float(REXCVAR_GET(thaw_native_dof_strength)), 0.0f, 2.0f);
+      float dof_foc = std::clamp(float(REXCVAR_GET(thaw_native_dof_focus)), 1.5f, 60.0f);
+      float dof_rng = std::clamp(float(REXCVAR_GET(thaw_native_dof_range)), 1.0f, 25.0f);
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Bokeh Blur##dof", "Desenfoque Bokeh##dof"), &dof_str, 0.0f, 2.0f,
+                             "%.2f")) {
+        REXCVAR_SET(thaw_native_dof_strength, double(dof_str));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Focus Distance (m)##dof", "Distancia de Enfoque (m)##dof"),
+                             &dof_foc, 1.5f, 60.0f, "%.1f m")) {
+        REXCVAR_SET(thaw_native_dof_focus, double(dof_foc));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Sharp Zone (m)##dof", "Zona Nítida (m)##dof"), &dof_rng, 1.0f,
+                             25.0f, "%.1f m")) {
+        REXCVAR_SET(thaw_native_dof_range, double(dof_rng));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+    }
+
+    // Atmospheric Distance Haze / Golden Hour Fog
+    SectionHeader(Tr("ATMOSPHERIC HAZE (GOLDEN HOUR)", "NIEBLA ATMOSFÉRICA (GOLDEN HOUR)"),
+                  Tr("LIVE · ZERO FPS COST", "EN VIVO · SIN COSTO FPS"));
+    bool fog_on = REXCVAR_GET(thaw_native_fog);
+    if (ImGui::Checkbox(Tr("Enable Atmospheric Distance Haze",
+                           "Activar Niebla Atmosférica de Distancia"),
+                        &fog_on)) {
+      REXCVAR_SET(thaw_native_fog, fog_on);
+      PushVisualSettings();
+      dirty_ = true;
+      ShowToast(fog_on ? Tr("Atmospheric Haze enabled", "Niebla Atmosférica activada")
+                       : Tr("Atmospheric Haze disabled", "Niebla Atmosférica desactivada"));
+    }
+    if (fog_on) {
+      const int cur_preset = std::clamp(int(REXCVAR_GET(thaw_native_fog_preset)), 0, 2);
+      const char* preset_names[3] = {
+          Tr("LA Golden Hour", "Atardecer LA"),
+          Tr("Coastal Mist", "Brisa Costera"),
+          Tr("Sunset Dusk", "Crepúsculo"),
+      };
+      for (int p = 0; p < 3; ++p) {
+        if (p > 0) ImGui::SameLine();
+        if (SegmentedButton(preset_names[p], cur_preset == p, 128.0f)) {
+          REXCVAR_SET(thaw_native_fog_preset, p);
+          PushVisualSettings();
+          dirty_ = true;
+        }
+      }
+      float fog_den = std::clamp(float(REXCVAR_GET(thaw_native_fog_density)), 0.0f, 1.5f);
+      float fog_st = std::clamp(float(REXCVAR_GET(thaw_native_fog_start)), 5.0f, 80.0f);
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Haze Density##fog", "Densidad##fog"), &fog_den, 0.0f, 1.5f,
+                             "%.2f")) {
+        REXCVAR_SET(thaw_native_fog_density, double(fog_den));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Start Distance (m)##fog", "Distancia Inicial (m)##fog"),
+                             &fog_st, 5.0f, 80.0f, "%.1f m")) {
+        REXCVAR_SET(thaw_native_fog_start, double(fog_st));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+    }
+
+    // 5. Native Compute GTAO + Screen-Space Contact Shadows
+    SectionHeader(Tr("AMBIENT OCCLUSION (GTAO) & CONTACT SHADOWS",
+                     "OCLUSIÓN AMBIENTAL (GTAO) Y SOMBRAS DE CONTACTO"),
                   Tr("LIVE · COMPUTE", "EN VIVO · COMPUTE"));
     bool ssao_on = REXCVAR_GET(thaw_native_ssao);
-    if (ImGui::Checkbox(Tr("Enable native SSAO (contact shadows)",
-                           "Activar SSAO nativo (sombras de contacto)"),
+    if (ImGui::Checkbox(Tr("Enable GTAO (corner & depth shading)",
+                           "Activar GTAO (profundidad en esquinas y paredes)"),
                         &ssao_on)) {
       REXCVAR_SET(thaw_native_ssao, ssao_on);
       PushVisualSettings();
       dirty_ = true;
-      ShowToast(ssao_on ? Tr("SSAO enabled", "SSAO activado")
-                        : Tr("SSAO disabled", "SSAO desactivado"));
+      ShowToast(ssao_on ? Tr("GTAO enabled", "GTAO activado")
+                        : Tr("GTAO disabled", "GTAO desactivado"));
     }
     if (ssao_on) {
       float ssao_int =
@@ -889,15 +1286,37 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       float ssao_rad =
           std::clamp(float(REXCVAR_GET(thaw_native_ssao_radius)), 0.4f, 2.5f);
       ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Intensity##ssao", "Intensidad##ssao"), &ssao_int, 0.0f, 1.5f,
-                             "%.2f")) {
+      if (ImGui::SliderFloat(Tr("GTAO Intensity##ssao", "Intensidad GTAO##ssao"), &ssao_int, 0.0f,
+                             1.5f, "%.2f")) {
         REXCVAR_SET(thaw_native_ssao_intensity, double(ssao_int));
         PushVisualSettings();
         dirty_ = true;
       }
       ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Radius##ssao", "Radio##ssao"), &ssao_rad, 0.4f, 2.5f, "%.2f")) {
+      if (ImGui::SliderFloat(Tr("GTAO Radius##ssao", "Radio GTAO##ssao"), &ssao_rad, 0.4f, 2.5f,
+                             "%.2f")) {
         REXCVAR_SET(thaw_native_ssao_radius, double(ssao_rad));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+    }
+    bool cs_on = REXCVAR_GET(thaw_native_contact_shadows);
+    if (ImGui::Checkbox(Tr("Enable Contact Shadows (skater, wheels & rails)",
+                           "Activar Sombras de Contacto (skater, ruedas y barandas)"),
+                        &cs_on)) {
+      REXCVAR_SET(thaw_native_contact_shadows, cs_on);
+      PushVisualSettings();
+      dirty_ = true;
+      ShowToast(cs_on ? Tr("Contact Shadows enabled", "Sombras de Contacto activadas")
+                      : Tr("Contact Shadows disabled", "Sombras de Contacto desactivadas"));
+    }
+    if (cs_on) {
+      float cs_int =
+          std::clamp(float(REXCVAR_GET(thaw_native_contact_shadows_intensity)), 0.0f, 1.0f);
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Contact Shadow Strength##cs", "Fuerza Sombra Contacto##cs"),
+                             &cs_int, 0.0f, 1.0f, "%.2f")) {
+        REXCVAR_SET(thaw_native_contact_shadows_intensity, double(cs_int));
         PushVisualSettings();
         dirty_ = true;
       }
@@ -995,6 +1414,42 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
     ImGui::SetNextItemWidth(280.0f);
     if (ImGui::SliderFloat(Tr("Vignette##cg", "Viñeta##cg"), &cur_vig, 0.00f, 0.70f, "%.2f")) {
       REXCVAR_SET(thaw_native_vignette, double(cur_vig));
+      PushVisualSettings();
+      dirty_ = true;
+    }
+
+    bool aces_on = REXCVAR_GET(thaw_native_aces);
+    if (ImGui::Checkbox(Tr("ACES Filmic Tonemapping (cinematic dynamic range)",
+                           "Tonemapping ACES Filmic (rango dinámico cinematográfico)"),
+                        &aces_on)) {
+      REXCVAR_SET(thaw_native_aces, aces_on);
+      PushVisualSettings();
+      dirty_ = true;
+      ShowToast(aces_on ? Tr("ACES Tonemapping enabled", "ACES Tonemapping activado")
+                        : Tr("ACES Tonemapping disabled", "ACES Tonemapping desactivado"));
+    }
+    float cur_temp = std::clamp(float(REXCVAR_GET(thaw_native_color_temp)), -1.0f, 1.0f);
+    float cur_grain = std::clamp(float(REXCVAR_GET(thaw_native_film_grain)), 0.0f, 0.5f);
+    float cur_ca = std::clamp(float(REXCVAR_GET(thaw_native_chromatic_aberration)), 0.0f, 1.0f);
+    ImGui::SetNextItemWidth(280.0f);
+    if (ImGui::SliderFloat(Tr("Temperature (Cool <-> Warm)##cg",
+                              "Temperatura (Frío <-> Cálido)##cg"),
+                           &cur_temp, -1.00f, 1.00f, "%+.2f")) {
+      REXCVAR_SET(thaw_native_color_temp, double(cur_temp));
+      PushVisualSettings();
+      dirty_ = true;
+    }
+    ImGui::SetNextItemWidth(280.0f);
+    if (ImGui::SliderFloat(Tr("Film Grain##cg", "Grano de Película (Film Grain)##cg"),
+                           &cur_grain, 0.00f, 0.50f, "%.2f")) {
+      REXCVAR_SET(thaw_native_film_grain, double(cur_grain));
+      PushVisualSettings();
+      dirty_ = true;
+    }
+    ImGui::SetNextItemWidth(280.0f);
+    if (ImGui::SliderFloat(Tr("Chromatic Aberration##cg", "Aberración Cromática##cg"),
+                           &cur_ca, 0.00f, 1.00f, "%.2f")) {
+      REXCVAR_SET(thaw_native_chromatic_aberration, double(cur_ca));
       PushVisualSettings();
       dirty_ = true;
     }
@@ -1293,6 +1748,30 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
     rex::cvar::SetFlagByName("anisotropic_override", "3");
     REXCVAR_SET(thaw_native_shadow_scale, defaults::kNativeShadowScale);
     REXCVAR_SET(thaw_native_ssao, defaults::kNativeSsao);
+    REXCVAR_SET(thaw_native_cel, false);
+    REXCVAR_SET(thaw_native_cel_outline, 1.0);
+    REXCVAR_SET(thaw_native_cel_thickness, 1.15);
+    REXCVAR_SET(thaw_native_cel_bands, 5.0);
+    REXCVAR_SET(thaw_native_cel_boost, 0.35);
+    REXCVAR_SET(thaw_native_godrays, false);
+    REXCVAR_SET(thaw_native_godrays_intensity, 0.65);
+    REXCVAR_SET(thaw_native_godrays_decay, 0.94);
+    REXCVAR_SET(thaw_native_godrays_sun_x, 0.50);
+    REXCVAR_SET(thaw_native_godrays_sun_y, 0.20);
+    REXCVAR_SET(thaw_native_dof, false);
+    REXCVAR_SET(thaw_native_dof_strength, 0.20);
+    REXCVAR_SET(thaw_native_dof_focus, 8.8);
+    REXCVAR_SET(thaw_native_dof_range, 15.8);
+    REXCVAR_SET(thaw_native_fog, false);
+    REXCVAR_SET(thaw_native_fog_density, 0.55);
+    REXCVAR_SET(thaw_native_fog_start, 18.0);
+    REXCVAR_SET(thaw_native_fog_preset, 0);
+    REXCVAR_SET(thaw_native_contact_shadows, false);
+    REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.65);
+    REXCVAR_SET(thaw_native_aces, false);
+    REXCVAR_SET(thaw_native_color_temp, 0.0);
+    REXCVAR_SET(thaw_native_film_grain, 0.0);
+    REXCVAR_SET(thaw_native_chromatic_aberration, 0.0);
     REXCVAR_SET(thaw_native_ssao_intensity, defaults::kNativeSsaoIntensity);
     REXCVAR_SET(thaw_native_ssao_radius, defaults::kNativeSsaoRadius);
     REXCVAR_SET(thaw_native_fov, defaults::kNativeFov);
