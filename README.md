@@ -29,6 +29,10 @@ A native Linux (`x86_64`) static recompilation port of **Tony Hawk's American Wa
 | :---: | :---: |
 | ![4K Native Vulkan Gameplay](docs/images/gameplay_4k.png) | ![F1 Settings Menu](docs/images/f1_menu.png) |
 
+| Visual Preset Showcase (Post-Processing & God Rays) | Visual Preset Showcase (Night / Color Grading) |
+| :---: | :---: |
+| ![Visual Preset 1](docs/images/preset_1.png) | ![Visual Preset 2](docs/images/preset_2.png) |
+
 | Modded Characters (High-Poly `.glb` + PBR) | Custom Skateboard Decks |
 | :---: | :---: |
 | ![Modded Character Showcase](docs/images/modded_character.png) | ![Custom Skateboard Deck Showcase](docs/images/modded_deck.png) |
@@ -60,33 +64,54 @@ You must own and provide your own Xbox 360 disc dump (`.iso`):
 
 #### 3. Linux Dependencies
 
-> **Why `-devel` / `-dev` packages?** Even though the launcher downloads the **prebuilt ReXGlue SDK** automatically, your local `thaw` executable is still compiled from your legally extracted `default.xex`, so Fedora (`-devel`) and Ubuntu/Debian (`-dev`) require development headers and `pkg-config` metadata. *(Arch Linux bundles headers in regular packages. The launcher also auto-detects your distro and shows the exact install command if anything is missing.)*
+> **Why are `cmake`, `ninja`, `clang`, and `-devel`/`-dev` packages still needed with the prebuilt SDK?**
+> The launcher automatically downloads the **prebuilt ReXGlue SDK**, so you do **not** need to compile the SDK yourself. However, because this repository cannot distribute copyrighted game code, your local `thaw` executable is still statically recompiled and built on your machine from your legal `default.xex`. *(Arch Linux bundles headers in regular packages. The launcher also auto-detects your distro and shows the exact install command if anything is missing.)*
+
+##### Standard Install (Prebuilt SDK — Recommended)
 
 - **Fedora:**
   ```bash
-  sudo dnf install git cmake ninja-build clang gcc-c++ pkgconf-pkg-config \
+  sudo dnf install cmake ninja-build clang gcc-c++ pkgconf-pkg-config \
     python3 python3-tkinter python3-pillow python3-numpy \
-    ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel \
-    libX11-devel libxcb-devel wayland-devel wayland-protocols-devel \
-    libxkbcommon-devel pipewire-devel dbus-devel systemd-devel
+    ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel
   ```
   *(If you use RPM Fusion, replace `ffmpeg-free-devel` with `ffmpeg-devel`.)*
 - **Ubuntu / Debian:**
   ```bash
-  sudo apt install git cmake ninja-build clang build-essential pkg-config \
+  sudo apt install cmake ninja-build clang build-essential pkg-config \
     python3 python3-tk python3-pil python3-numpy \
     libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
-    libssl-dev zlib1g-dev libvulkan-dev \
-    libx11-dev libx11-xcb-dev libxcb1-dev libwayland-dev wayland-protocols \
-    libxkbcommon-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+    libssl-dev zlib1g-dev libvulkan-dev
   ```
-- **Arch Linux:**
+- **Arch Linux / CachyOS:**
   ```bash
-  sudo pacman -S git cmake ninja clang base-devel pkgconf \
+  sudo pacman -S cmake ninja clang base-devel pkgconf \
     python tk python-pillow python-numpy \
-    ffmpeg openssl zlib vulkan-icd-loader \
-    libx11 libxcb wayland wayland-protocols libxkbcommon pipewire dbus
+    ffmpeg openssl zlib vulkan-icd-loader
   ```
+
+<details>
+<summary><strong>Optional: Extra dependencies only if building the ReXGlue SDK from source</strong></summary>
+
+If you check **"Build SDK from source"** in the launcher (or if you are offline), you also need `git` and the X11 / Wayland / Audio development headers:
+
+- **Fedora:**
+  ```bash
+  sudo dnf install git libX11-devel libxcb-devel wayland-devel wayland-protocols-devel \
+    libxkbcommon-devel pipewire-devel dbus-devel systemd-devel gtk3-devel
+  ```
+- **Ubuntu / Debian:**
+  ```bash
+  sudo apt install git libx11-dev libx11-xcb-dev libxcb1-dev libxss-dev \
+    libwayland-dev wayland-protocols libxkbcommon-dev libpipewire-0.3-dev \
+    libdbus-1-dev libudev-dev libgtk-3-dev
+  ```
+- **Arch Linux / CachyOS:**
+  ```bash
+  sudo pacman -S git libx11 libxcb wayland wayland-protocols libxkbcommon pipewire dbus gtk3
+  ```
+
+</details>
 
 ### Quick Start Guide
 
@@ -203,6 +228,10 @@ Port nativo para Linux (`x86_64`) mediante recompilación estática de **Tony Ha
 | :---: | :---: |
 | ![Gameplay 4K Nativo Vulkan](docs/images/gameplay_4k.png) | ![Menú de Ajustes F1](docs/images/f1_menu.png) |
 
+| Gameplay con Perfil Visual Activado (Post-Procesado y God Rays) | Gameplay con Perfil Visual Activado (Noche / Color Grading) |
+| :---: | :---: |
+| ![Perfil Visual 1](docs/images/preset_1.png) | ![Perfil Visual 2](docs/images/preset_2.png) |
+
 | Personajes Modeados (High-Poly `.glb` + PBR) | Tablas Personalizadas |
 | :---: | :---: |
 | ![Personajes Modeados](docs/images/modded_character.png) | ![Tablas Personalizadas](docs/images/modded_deck.png) |
@@ -234,33 +263,54 @@ Debés contar con tu propia copia volcada del disco de Xbox 360 (`.iso`):
 
 #### 3. Dependencias de Linux
 
-> **¿Por qué muchos paquetes terminan en `-devel` / `-dev`?** Aunque el lanzador descarga automáticamente el **SDK de ReXGlue precompilado**, tu ejecutable local `thaw` se sigue compilando a partir de tu `default.xex` legal, por lo que Fedora (`-devel`) y Ubuntu/Debian (`-dev`) necesitan los headers de desarrollo y archivos `pkg-config`. *(En Arch Linux ya vienen incluidos en el paquete normal. Además, el lanzador detecta automáticamente tu distro y te muestra el comando exacto si falta alguna dependencia).*
+> **¿Por qué se siguen necesitando `cmake`, `ninja`, `clang` y paquetes `-devel`/`-dev` aunque se descargue el SDK precompilado?**
+> El lanzador descarga automáticamente el **SDK de ReXGlue precompilado**, así que **no** necesitás compilar el SDK. Sin embargo, como este repositorio no puede distribuir código del juego con copyright, tu ejecutable local `thaw` se sigue recompilando y compilando en tu PC a partir de tu `default.xex` legal. *(En Arch Linux los headers ya vienen incluidos. Además, el lanzador detecta tu distro automáticamente y te muestra el comando exacto si falta algún paquete).*
+
+##### Instalación Estándar (SDK Precompilado — Recomendado)
 
 - **Fedora:**
   ```bash
-  sudo dnf install git cmake ninja-build clang gcc-c++ pkgconf-pkg-config \
+  sudo dnf install cmake ninja-build clang gcc-c++ pkgconf-pkg-config \
     python3 python3-tkinter python3-pillow python3-numpy \
-    ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel \
-    libX11-devel libxcb-devel wayland-devel wayland-protocols-devel \
-    libxkbcommon-devel pipewire-devel dbus-devel systemd-devel
+    ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel
   ```
   *(Si usás RPM Fusion, reemplazá `ffmpeg-free-devel` por `ffmpeg-devel`.)*
 - **Ubuntu / Debian:**
   ```bash
-  sudo apt install git cmake ninja-build clang build-essential pkg-config \
+  sudo apt install cmake ninja-build clang build-essential pkg-config \
     python3 python3-tk python3-pil python3-numpy \
     libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
-    libssl-dev zlib1g-dev libvulkan-dev \
-    libx11-dev libx11-xcb-dev libxcb1-dev libwayland-dev wayland-protocols \
-    libxkbcommon-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+    libssl-dev zlib1g-dev libvulkan-dev
   ```
-- **Arch Linux:**
+- **Arch Linux / CachyOS:**
   ```bash
-  sudo pacman -S git cmake ninja clang base-devel pkgconf \
+  sudo pacman -S cmake ninja clang base-devel pkgconf \
     python tk python-pillow python-numpy \
-    ffmpeg openssl zlib vulkan-icd-loader \
-    libx11 libxcb wayland wayland-protocols libxkbcommon pipewire dbus
+    ffmpeg openssl zlib vulkan-icd-loader
   ```
+
+<details>
+<summary><strong>Opcional: Dependencias extra solo si compilás el SDK de ReXGlue desde el código fuente</strong></summary>
+
+Si marcás **"Compilar SDK desde el código fuente"** en el lanzador (o si instalás sin conexión a internet), también necesitás `git` y los headers de desarrollo de X11 / Wayland / Audio:
+
+- **Fedora:**
+  ```bash
+  sudo dnf install git libX11-devel libxcb-devel wayland-devel wayland-protocols-devel \
+    libxkbcommon-devel pipewire-devel dbus-devel systemd-devel gtk3-devel
+  ```
+- **Ubuntu / Debian:**
+  ```bash
+  sudo apt install git libx11-dev libx11-xcb-dev libxcb1-dev libxss-dev \
+    libwayland-dev wayland-protocols libxkbcommon-dev libpipewire-0.3-dev \
+    libdbus-1-dev libudev-dev libgtk-3-dev
+  ```
+- **Arch Linux / CachyOS:**
+  ```bash
+  sudo pacman -S git libx11 libxcb wayland wayland-protocols libxkbcommon pipewire dbus gtk3
+  ```
+
+</details>
 
 ### Guía de Inicio Rápido (Quick Start)
 
