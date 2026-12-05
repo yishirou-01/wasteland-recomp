@@ -34,7 +34,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             git cmake ninja-build wget gnupg lsb-release software-properties-common \
-            pkg-config python3 xz-utils \
+            pkg-config python3 xz-utils patchelf \
             libvulkan-dev \
             libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxcursor-dev \
             libxi-dev libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev \
@@ -80,6 +80,29 @@ jobs:
               break
             fi
           done
+
+          # Ensure all runtime + Native Vulkan plugin .so libraries are copied into lib/
+          mkdir -p "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/lib"
+          for so in librexgpu-nativerd.so librexgpu-xenosrd.so librexruntimerd.so libTracyClientrd.so; do
+            for cand in \
+              ".sdk_src/rexglue-sdk-src/out/linux-amd64/$so" \
+              ".sdk_src/rexglue-sdk-src/build/src/graphics/$so" \
+              "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/lib64/$so"; do
+              if [ -f "$cand" ]; then
+                cp -f "$cand" "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/lib/$so"
+                break
+              fi
+            done
+          done
+
+          # Verify Native Vulkan plugin & rexglue binary exist, and set portable $ORIGIN RPATH
+          test -f "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/bin/rexglue"
+          test -f "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/lib/librexgpu-nativerd.so"
+          patchelf --set-rpath '$ORIGIN/../lib' "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/bin/rexglue"
+          for so in "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/lib/"*.so; do
+            patchelf --set-rpath '$ORIGIN' "$so" || true
+          done
+          "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/bin/rexglue" --help >/dev/null
 
       - name: Package portable SDK archive (with BSD-3-Clause LICENSE & third-party notices)
         run: |

@@ -759,11 +759,15 @@ class ThawLauncher(tk.Tk):
             daemon=True,
         ).start()
 
-    def _run_cmd(self, cmd: list[str], cwd: Path | None = None) -> None:
+    def _run_cmd(self, cmd: list[str], cwd: Path | None = None, extra_env: dict[str, str] | None = None) -> None:
         self.log_queue.put(("log", "$ " + " ".join(str(c) for c in cmd)))
+        env = os.environ.copy()
+        if extra_env:
+            env.update(extra_env)
         proc = subprocess.Popen(
             cmd,
             cwd=str(cwd or ROOT),
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -975,7 +979,13 @@ class ThawLauncher(tk.Tk):
                 self.log_queue.put(("progress", (None, "[3/3] Recompiling default.xex & building THAW...")))
                 rexglue_bin = SDK_PREFIX / "bin" / ("rexglue.exe" if IS_WINDOWS else "rexglue")
                 if not (ROOT / "thaw_rexglue" / "generated" / "default" / "sources.cmake").is_file():
-                    self._run_cmd([str(rexglue_bin), "codegen", str(ROOT / "thaw_rexglue" / "thaw_manifest.toml")])
+                    codegen_env: dict[str, str] | None = None
+                    if not IS_WINDOWS:
+                        prev_ld = os.environ.get("LD_LIBRARY_PATH", "")
+                        codegen_env = {
+                            "LD_LIBRARY_PATH": f"{SDK_PREFIX / 'lib'}:{prev_ld}" if prev_ld else str(SDK_PREFIX / "lib")
+                        }
+                    self._run_cmd([str(rexglue_bin), "codegen", str(ROOT / "thaw_rexglue" / "thaw_manifest.toml")], extra_env=codegen_env)
                 self._run_cmd([
                     sys.executable,
                     str(ROOT / "thaw_rexglue" / "apply_recomp_patches.py"),
