@@ -33,10 +33,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             git cmake ninja-build clang lld pkg-config python3 xz-utils \
             libvulkan-dev \
-            libx11-dev libx11-xcb-dev libxcb1-dev libwayland-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxcursor-dev \
+            libxi-dev libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev \
+            libxss-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev \
             libssl-dev zlib1g-dev \
             libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
-            libgtk-3-dev libasound2-dev libpulse-dev libudev-dev
+            libgtk-3-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            libdbus-1-dev libudev-dev
 
       - name: Clone & patch ReXGlue SDK
         run: |
