@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark light">
-  <title>THAW Mod Studio — Models &amp; Textures</title>
+  <meta name="color-scheme" content="dark">
+  <title>Wasteland Recomp — Mod Studio</title>
   <link rel="stylesheet" href="/style.css">
   <script type="importmap">
   {
@@ -18,18 +18,21 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">THAW</span>
-      <div>
+      <div class="wasteland-logo">
+        <img src="/assets/logo-wasteland.png" alt="Wasteland Recomp" class="wasteland-logo-img">
+      </div>
+      <div class="brand-text">
         <h1>Mod Studio</h1>
         <p class="subtitle" data-i18n="brand.subtitle">High-Poly Models, HD Textures, Skateboard Decks &amp; Soundtrack</p>
       </div>
     </div>
     <div class="mode-switcher" role="tablist" aria-label="Edit mode">
-      <button type="button" id="mode-npcs" class="mode-btn active" role="tab" aria-selected="true" data-i18n="mode.npcs">Characters / NPCs</button>
-      <button type="button" id="mode-boards" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.boards">Decks / Boards</button>
-      <button type="button" id="mode-world" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.world">World / Vehicles</button>
-      <button type="button" id="mode-hud" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.hud">HUD / UI</button>
-      <button type="button" id="mode-music" class="mode-btn" role="tab" aria-selected="false" data-i18n="mode.music">Music</button>
+      <button type="button" id="mode-npcs" class="mode-btn active" role="tab" aria-selected="true"><span class="mode-label" data-i18n="mode.npcs">Characters / NPCs</span></button>
+      <button type="button" id="mode-skaters" class="mode-btn" role="tab" aria-selected="false"><span class="mode-label" data-i18n="mode.skaters">Extra Skaters</span></button>
+      <button type="button" id="mode-boards" class="mode-btn" role="tab" aria-selected="false"><span class="mode-label" data-i18n="mode.boards">Decks / Boards</span></button>
+      <button type="button" id="mode-world" class="mode-btn" role="tab" aria-selected="false"><span class="mode-label" data-i18n="mode.world">World / Vehicles</span></button>
+      <button type="button" id="mode-hud" class="mode-btn" role="tab" aria-selected="false"><span class="mode-label" data-i18n="mode.hud">HUD / UI</span></button>
+      <button type="button" id="mode-music" class="mode-btn" role="tab" aria-selected="false"><span class="mode-label" data-i18n="mode.music">Music</span></button>
     </div>
     <div class="topbar-actions">
       <div class="lang-switcher" role="group" aria-label="Language">
@@ -149,11 +152,28 @@
           </div>
         </div>
 
+        <div id="npc-wpc-box" class="panel-intro" style="margin-top:8px; padding:10px 12px; border:1px solid var(--border-strong); border-radius:var(--radius-sm); background:var(--bg-elevated);">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+            <strong style="font-size:12px;" data-i18n="npc.wpc_title">Replace with Installed reTHAWed Skater</strong>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="select-npc-wpc-skater" style="flex:1; min-width:0;">
+              <option value="">-- Select skater from mods/skaters/ --</option>
+            </select>
+            <button type="button" id="btn-apply-npc-wpc" class="btn btn-primary btn-sm" data-i18n="npc.wpc_apply">
+              Apply
+            </button>
+          </div>
+          <span class="field-hint" style="display:block; margin-top:5px;" data-i18n="npc.wpc_hint">
+            Uses native THAW skeleton (.skin.wpc + .tex.wpc) directly with 1-click Revert to Vanilla above.
+          </span>
+        </div>
+
         <div id="glb-dropzone" class="dropzone" tabindex="0">
-          <input type="file" id="glb-file-input" accept=".glb,.gltf" class="visually-hidden">
+          <input type="file" id="glb-file-input" accept=".glb,.gltf,.zip" class="visually-hidden">
           <div class="dropzone-icon">3D</div>
-          <strong id="glb-dropzone-title" data-i18n="glb.drop_title">Drop a .glb file here</strong>
-          <span id="glb-dropzone-sub" class="meta-text" data-i18n="glb.drop_sub">or click to browse (Mixamo, CC3/CC4, Blender, Sketchfab)</span>
+          <strong id="glb-dropzone-title" data-i18n="glb.drop_title">Drop a .glb or reTHAWed skater .zip here</strong>
+          <span id="glb-dropzone-sub" class="meta-text" data-i18n="glb.drop_sub">or click to browse (Mixamo, Blender, Sketchfab, or reTHAWed .skin.wpc + .tex.wpc .zip)</span>
         </div>
 
         <form id="model-form" class="model-form">
@@ -382,6 +402,36 @@
           </div>
         </div>
       </aside>
+    </section>
+
+    <!-- Full-width Extra Skaters (reTHAWed) Manager -->
+    <section id="skaters-workspace" class="music-workspace hidden" aria-label="Extra Skaters Manager">
+      <div class="music-header-bar">
+        <div class="music-title-group">
+          <h2 data-i18n="skaters.title">Extra Skaters (reTHAWed)</h2>
+          <span class="meta-text" data-i18n-html="skaters.sub">Folder <code>mods/skaters/</code> · Add unlimited independent skaters without replacing vanilla pros</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span id="skaters-count-pill" class="pill pill-info">0 extra skaters</span>
+          <button type="button" id="btn-skaters-sync" class="btn btn-secondary btn-sm">Sync mods/skaters/</button>
+          <button type="button" id="btn-skaters-restore" class="btn btn-danger-outline btn-sm">Restore Vanilla</button>
+        </div>
+      </div>
+
+      <div class="music-toolbar">
+        <div id="skaters-dropzone" class="music-dropzone" tabindex="0">
+          <input type="file" id="skaters-file-input" accept=".zip,application/zip" multiple class="visually-hidden">
+          <div class="dropzone-icon">★</div>
+          <div class="music-dropzone-text">
+            <strong id="skaters-dropzone-title">Drop reTHAWed skater .zip files here</strong>
+            <span class="meta-text">or click to choose one or more .zip packs (skater.ini + .skin.wpc + .tex.wpc + portrait). Or drop folders directly into <code>mods/skaters/</code> and click Sync.</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="skaters-grid" class="hud-grid" role="list" aria-label="Installed extra skaters">
+        <p class="empty-state">Loading custom skaters...</p>
+      </div>
     </section>
 
     <!-- Full-width Music Soundtrack Manager -->

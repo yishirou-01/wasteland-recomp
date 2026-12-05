@@ -169,6 +169,9 @@ class ThawApp : public rex::ReXApp {
     if (native_renderer) {
       REXLOG_CAT_INFO(::rex::log::core(), "[THAW] native renderer interface connected");
     }
+    if (auto* rt = this->runtime()) {
+      thaw_menu::SetAudioSystem(rt->audio_system());
+    }
     ThawD3DScanSetters();
     ThawD3DInstallStateTrace();
   }

@@ -2031,8 +2031,61 @@ extern "C" void sub_820C28B0(PPCContext& ctx, uint8_t* base) {
 extern "C" {
 void __imp__sub_8218DFF0(PPCContext& ctx, uint8_t* base);
 void __imp__sub_821BA830(PPCContext& ctx, uint8_t* base);
+void __imp__sub_821BBAF0(PPCContext& ctx, uint8_t* base);
 void __imp__sub_8218E2D8(PPCContext& ctx, uint8_t* base);
 void __imp__sub_8218CCC8(PPCContext& ctx, uint8_t* base);
+void ThawGetActiveProjectionOverrides(float* out_aspect, float* out_fov_deg);
+}
+
+// Hook THAW's frustum builder (sub_821BBAF0) which writes [s_x, s_y, c_x, c_y] to
+// 0x825D72AC..0x825D72B8. Widening these 4 floats right after the game computes them
+// fixes CPU frustum culling for ALL world geometry, NPCs, movable objects, and particles
+// in ultrawide (> 16:9) or high FOV (> 60 deg).
+extern "C" void sub_821BBAF0(PPCContext& ctx, uint8_t* base) {
+  __imp__sub_821BBAF0(ctx, base);
+  if (!base) return;
+  float native_aspect = 0.0f, native_fov_deg = 60.0f;
+  ThawGetActiveProjectionOverrides(&native_aspect, &native_fov_deg);
+  if (native_aspect <= 1.78f && native_fov_deg <= 60.5f) return;
+
+  constexpr uint32_t kFrustumBase = 0x825D72ACu;  // [s_x, s_y, c_x, c_y]
+  auto read_be_f32 = [base](uint32_t addr) -> float {
+    uint32_t raw_be = 0;
+    std::memcpy(&raw_be, base + addr, 4);
+    const uint32_t h = __builtin_bswap32(raw_be);
+    float f = 0.0f;
+    std::memcpy(&f, &h, 4);
+    return f;
+  };
+  auto write_be_f32 = [base](uint32_t addr, float f) {
+    uint32_t h = 0;
+    std::memcpy(&h, &f, 4);
+    const uint32_t be = __builtin_bswap32(h);
+    std::memcpy(base + addr, &be, 4);
+  };
+  const float sx = read_be_f32(kFrustumBase + 0u);
+  const float sy = read_be_f32(kFrustumBase + 4u);
+  const float cx = read_be_f32(kFrustumBase + 8u);
+  const float cy = read_be_f32(kFrustumBase + 12u);
+  if (sx > 0.05f && sx < 0.999f && cx > 0.05f && cx < 0.999f &&
+      sy > 0.05f && sy < 0.999f && cy > 0.05f && cy < 0.999f) {
+    const float game_tan_x = sx / cx;
+    const float game_tan_y = sy / cy;
+    const float game_aspect = (game_tan_y > 1e-4f) ? (game_tan_x / game_tan_y) : (16.0f / 9.0f);
+    const float fov_scale = (native_fov_deg > 60.0f)
+                                ? (std::tan(native_fov_deg * 0.5f * 3.14159265f / 180.0f) /
+                                   std::tan(60.0f * 0.5f * 3.14159265f / 180.0f))
+                                : 1.0f;
+    const float target_aspect = std::max(game_aspect, native_aspect);
+    const float new_tan_y = std::min(11.4f, game_tan_y * std::max(1.0f, fov_scale) * 1.08f);
+    const float new_tan_x = std::min(11.4f, std::max(game_tan_x, new_tan_y * target_aspect) * 1.08f);
+    const float inv_lx = 1.0f / std::sqrt(1.0f + new_tan_x * new_tan_x);
+    const float inv_ly = 1.0f / std::sqrt(1.0f + new_tan_y * new_tan_y);
+    write_be_f32(kFrustumBase + 0u, new_tan_x * inv_lx);
+    write_be_f32(kFrustumBase + 4u, new_tan_y * inv_ly);
+    write_be_f32(kFrustumBase + 8u, inv_lx);
+    write_be_f32(kFrustumBase + 12u, inv_ly);
+  }
 }
 
 std::atomic<uint64_t> g_dff0_calls{0};

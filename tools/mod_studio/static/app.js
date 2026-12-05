@@ -297,22 +297,26 @@ async function selectNpc(npcId) {
 
     document.getElementById('input-height').value = data.height_in;
 
-    // Active custom model banner
+    // Active custom model banner (covers both GLB and reTHAWed WPC replacements)
     const banner = document.getElementById('active-model-banner');
     if (data.has_custom_model) {
       banner.classList.remove('hidden');
+      const wpcName = data.custom_model_info?.wpc_name;
+      const wpcDir = data.custom_model_info?.wpc_dir;
       document.getElementById('active-model-banner-detail').textContent =
-        data.custom_model_info?.mesh || '';
+        wpcName ? `reTHAWed: ${wpcName}` : (wpcDir || data.custom_model_info?.mesh || '');
     } else {
       banner.classList.add('hidden');
     }
+
+    refreshNpcWpcDropdown(data.custom_model_info?.wpc_dir || '');
 
     buildVanillaThreeMesh(data);
     renderTextureSlots(data);
     frameObject(data.height_m);
 
-    // If this NPC already has a custom 3D model installed, load its 3D preview automatically!
-    if (data.has_custom_model) {
+    // If this NPC already has a custom GLB 3D model installed, load its 3D preview automatically!
+    if (data.has_custom_model && !data.custom_model_info?.wpc_dir) {
       loadInstalledCustomPreview(data.id, data.height_in);
     }
   } catch (ex) {
@@ -607,8 +611,15 @@ async function loadInstalledCustomPreview(npcId, fallbackHeightIn) {
 async function stageGlbFile(file) {
   state.stagedGlbFile = file;
   document.getElementById('glb-dropzone-title').textContent = file.name;
-  document.getElementById('glb-dropzone-sub').textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB · ${tr('Ready to preview and install', 'Listo para previsualizar e instalar')}`;
+  const isZip = file.name.toLowerCase().endsWith('.zip');
+  document.getElementById('glb-dropzone-sub').textContent = isZip
+    ? `${(file.size / (1024 * 1024)).toFixed(2)} MB · ${tr('reTHAWed skater (.zip) ready to convert & install', 'Skater de reTHAWed (.zip) listo para convertir e instalar')}`
+    : `${(file.size / (1024 * 1024)).toFixed(2)} MB · ${tr('Ready to preview and install', 'Listo para previsualizar e instalar')}`;
   document.getElementById('btn-install-model').disabled = false;
+
+  if (isZip) {
+    return;
+  }
 
   setLoading(true, 'Cargando vista previa 3D del GLB...');
   try {
@@ -700,6 +711,62 @@ document.getElementById('btn-restore-npc-textures').addEventListener('click', as
   showToast(tr('Character textures restored to vanilla', 'Texturas del personaje restauradas a vanilla'));
 });
 
+async function refreshNpcWpcDropdown(activeWpcDir = '') {
+  const sel = document.getElementById('select-npc-wpc-skater');
+  if (!sel) return;
+  try {
+    const res = await fetch('/api/skaters');
+    const data = await res.json();
+    const list = data.skaters || [];
+    const activeRel = activeWpcDir.replace(/^mods\/skaters\//, '');
+    sel.innerHTML = '';
+    const opt0 = document.createElement('option');
+    opt0.value = '';
+    opt0.textContent = list.length
+      ? tr('-- Select skater from mods/skaters/ --', '-- Seleccionar skater de mods/skaters/ --')
+      : tr('No skaters in mods/skaters/ yet', 'No hay skaters en mods/skaters/ todavía');
+    sel.appendChild(opt0);
+    for (const sk of list) {
+      const opt = document.createElement('option');
+      opt.value = sk.id || sk.rel_dir || sk.folder;
+      opt.textContent = sk.author ? `${sk.display_name} (${sk.author})` : sk.display_name;
+      if (activeRel && (sk.rel_dir === activeRel || sk.folder === activeRel)) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  } catch (ex) {
+    console.warn('Could not load skaters list for NPC picker:', ex);
+  }
+}
+
+document.getElementById('btn-apply-npc-wpc')?.addEventListener('click', async () => {
+  if (!state.activeNpcId) return;
+  const sel = document.getElementById('select-npc-wpc-skater');
+  const skaterDir = sel ? sel.value : '';
+  if (!skaterDir) {
+    showToast(tr('Select a reTHAWed skater first', 'Seleccioná primero un skater de reTHAWed'));
+    return;
+  }
+  setLoading(true, tr('Assigning reTHAWed skater to NPC...', 'Asignando skater de reTHAWed al NPC...'));
+  try {
+    const res = await fetch(`/api/npc/${encodeURIComponent(state.activeNpcId)}/install-wpc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skater_dir: skaterDir }),
+    });
+    const out = await res.json();
+    if (!res.ok || out.error) {
+      throw new Error(out.error || `HTTP ${res.status}`);
+    }
+    await loadCatalog();
+    await selectNpc(state.activeNpcId);
+    showToast(tr('reTHAWed skater assigned! Restart game to see in-game.', '¡Skater reTHAWed asignado! Reiniciá el juego para verlo.'));
+  } catch (ex) {
+    showToast(`${tr('Error', 'Error')}: ${ex.message}`);
+  } finally {
+    setLoading(false);
+  }
+});
+
 document.getElementById('btn-restore-npc-model').addEventListener('click', async () => {
   if (!state.activeNpcId) return;
   setLoading(true, 'Quitando modelo custom...');
@@ -734,9 +801,11 @@ const elViewportPanel = document.querySelector('.viewport-panel');
 const elWorldWorkspace = document.getElementById('world-workspace');
 const elHudWorkspace = document.getElementById('hud-workspace');
 const elMusicWorkspace = document.getElementById('music-workspace');
+const elSkatersWorkspace = document.getElementById('skaters-workspace');
 const elBoardList = document.getElementById('board-list');
 const elBoardSearch = document.getElementById('search-board');
 const elModeNpcs = document.getElementById('mode-npcs');
+const elModeSkaters = document.getElementById('mode-skaters');
 const elModeBoards = document.getElementById('mode-boards');
 const elModeWorld = document.getElementById('mode-world');
 const elModeHud = document.getElementById('mode-hud');
@@ -756,6 +825,7 @@ async function switchMode(newMode) {
   if (state.mode === newMode) return;
   state.mode = newMode;
   const isNpcs = newMode === 'npcs';
+  const isSkaters = newMode === 'skaters';
   const isBoards = newMode === 'boards';
   const isWorld = newMode === 'world';
   const isHud = newMode === 'hud';
@@ -763,6 +833,10 @@ async function switchMode(newMode) {
 
   elModeNpcs.classList.toggle('active', isNpcs);
   elModeNpcs.setAttribute('aria-selected', String(isNpcs));
+  if (elModeSkaters) {
+    elModeSkaters.classList.toggle('active', isSkaters);
+    elModeSkaters.setAttribute('aria-selected', String(isSkaters));
+  }
   elModeBoards.classList.toggle('active', isBoards);
   elModeBoards.setAttribute('aria-selected', String(isBoards));
   elModeWorld.classList.toggle('active', isWorld);
@@ -776,12 +850,15 @@ async function switchMode(newMode) {
   elInspectorNpcs.classList.toggle('hidden', !isNpcs);
   elSidebarBoards.classList.toggle('hidden', !isBoards);
   elInspectorBoards.classList.toggle('hidden', !isBoards);
-  elViewportPanel.classList.toggle('hidden', isMusic || isHud || isWorld);
+  elViewportPanel.classList.toggle('hidden', isMusic || isHud || isWorld || isSkaters);
   elWorldWorkspace.classList.toggle('hidden', !isWorld);
   elHudWorkspace.classList.toggle('hidden', !isHud);
   elMusicWorkspace.classList.toggle('hidden', !isMusic);
+  if (elSkatersWorkspace) elSkatersWorkspace.classList.toggle('hidden', !isSkaters);
 
-  if (isMusic) {
+  if (isSkaters) {
+    await loadCustomSkaters();
+  } else if (isMusic) {
     await loadMusicTracks();
   } else if (isWorld) {
     if (state.worldZones.length === 0) {
@@ -1873,6 +1950,137 @@ document.querySelectorAll('.lang-btn').forEach((btn) => {
     }
   });
 });
+
+// =========================================================================
+// Extra Skaters (reTHAWed) Manager
+// =========================================================================
+const elSkatersGrid = document.getElementById('skaters-grid');
+const elSkatersCountPill = document.getElementById('skaters-count-pill');
+const elSkatersDropzone = document.getElementById('skaters-dropzone');
+const elSkatersFileInput = document.getElementById('skaters-file-input');
+const elBtnSkatersSync = document.getElementById('btn-skaters-sync');
+const elBtnSkatersRestore = document.getElementById('btn-skaters-restore');
+let customSkatersCache = [];
+
+async function loadCustomSkaters() {
+  if (!elSkatersGrid) return;
+  try {
+    const res = await fetch('/api/skaters');
+    const data = await res.json();
+    customSkatersCache = data.skaters || [];
+    renderCustomSkaters();
+  } catch (ex) {
+    elSkatersGrid.innerHTML = `<p class="empty-state">Error: ${ex.message}</p>`;
+  }
+}
+
+function renderCustomSkaters() {
+  if (!elSkatersGrid) return;
+  if (elSkatersCountPill) {
+    elSkatersCountPill.textContent = `${customSkatersCache.length} ${tr('extra skaters', 'skaters extra')}`;
+  }
+  if (!customSkatersCache.length) {
+    elSkatersGrid.innerHTML = `<p class="empty-state">${tr(
+      'No extra skaters installed in mods/skaters/. Drop a reTHAWed .zip above or copy folders into mods/skaters/ and click Sync.',
+      'No hay skaters extra en mods/skaters/. Arrastrá un .zip de reTHAWed arriba o copiá carpetas a mods/skaters/ y tocá Sincronizar.'
+    )}</p>`;
+    return;
+  }
+  elSkatersGrid.innerHTML = '';
+  for (const sk of customSkatersCache) {
+    const card = document.createElement('div');
+    card.className = 'hud-card';
+    card.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;';
+    const img = document.createElement('img');
+    img.src = `/api/skaters/portrait/${encodeURIComponent(sk.id)}.png?t=${Date.now()}`;
+    img.alt = sk.display_name;
+    img.style.cssText = 'width:64px;height:128px;object-fit:cover;border-radius:6px;background:#111;';
+    const title = document.createElement('strong');
+    title.textContent = sk.display_name;
+    title.style.textAlign = 'center';
+    const meta = document.createElement('span');
+    meta.className = 'meta-text';
+    meta.style.textAlign = 'center';
+    const sc = Array.isArray(sk.scale) ? sk.scale.map((v) => Number(v).toFixed(2)).join('×') : '1.00';
+    meta.textContent = `${sk.author || 'reTHAWed'} · ${sc}`;
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-danger-outline btn-sm';
+    delBtn.textContent = tr('Delete', 'Eliminar');
+    delBtn.addEventListener('click', async () => {
+      if (!confirm(`${tr('Delete skater', '¿Eliminar skater')} "${sk.display_name}"?`)) return;
+      try {
+        const r = await fetch(`/api/skaters/${encodeURIComponent(sk.id)}`, { method: 'DELETE' });
+        const out = await r.json();
+        if (!r.ok) throw new Error(out.error || 'Delete failed');
+        customSkatersCache = out.skaters || [];
+        renderCustomSkaters();
+        showToast(tr('Skater removed & roster synced', 'Skater eliminado y roster sincronizado'));
+      } catch (ex) {
+        alert(ex.message);
+      }
+    });
+    card.append(img, title, meta, delBtn);
+    elSkatersGrid.appendChild(card);
+  }
+}
+
+async function uploadSkaterZips(files) {
+  for (const f of files) {
+    showToast(`${tr('Installing', 'Instalando')} ${f.name}...`);
+    const buf = await f.arrayBuffer();
+    const r = await fetch(`/api/skaters/upload?filename=${encodeURIComponent(f.name)}`, {
+      method: 'POST',
+      body: buf,
+    });
+    const out = await r.json();
+    if (!r.ok) {
+      alert(`${f.name}: ${out.error || 'Error'}`);
+    } else {
+      customSkatersCache = out.skaters || [];
+      renderCustomSkaters();
+      showToast(`${tr('Installed & synced', 'Instalado y sincronizado')}: ${f.name}`);
+    }
+  }
+}
+
+if (elModeSkaters) elModeSkaters.addEventListener('click', () => switchMode('skaters'));
+if (elBtnSkatersSync) {
+  elBtnSkatersSync.addEventListener('click', async () => {
+    showToast(tr('Syncing mods/skaters/...', 'Sincronizando mods/skaters/...'));
+    const r = await fetch('/api/skaters/sync', { method: 'POST' });
+    const out = await r.json();
+    if (!r.ok) { alert(out.error || 'Sync error'); return; }
+    customSkatersCache = out.skaters || [];
+    renderCustomSkaters();
+    showToast(`${tr('Roster synced', 'Roster sincronizado')}: ${out.count} ${tr('skaters', 'skaters')}`);
+  });
+}
+if (elBtnSkatersRestore) {
+  elBtnSkatersRestore.addEventListener('click', async () => {
+    if (!confirm(tr('Restore Select Skater bar to 100% vanilla (files in mods/skaters/ are kept)?', '¿Restaurar el selector de skaters a 100% vanilla (tus archivos en mods/skaters/ no se borran)?'))) return;
+    const r = await fetch('/api/skaters/restore', { method: 'POST' });
+    const out = await r.json();
+    if (!r.ok) { alert(out.error || 'Restore error'); return; }
+    showToast(tr('Restored 100% vanilla skater roster', 'Selector de skaters restaurado a vanilla'));
+  });
+}
+if (elSkatersDropzone && elSkatersFileInput) {
+  elSkatersDropzone.addEventListener('click', () => elSkatersFileInput.click());
+  elSkatersDropzone.addEventListener('dragover', (e) => { e.preventDefault(); elSkatersDropzone.classList.add('dragover'); });
+  elSkatersDropzone.addEventListener('dragleave', () => elSkatersDropzone.classList.remove('dragover'));
+  elSkatersDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    elSkatersDropzone.classList.remove('dragover');
+    if (e.dataTransfer?.files?.length) uploadSkaterZips(Array.from(e.dataTransfer.files));
+  });
+  elSkatersFileInput.addEventListener('change', () => {
+    if (elSkatersFileInput.files?.length) {
+      uploadSkaterZips(Array.from(elSkatersFileInput.files));
+      elSkatersFileInput.value = '';
+    }
+  });
+}
 
 // Boot
 applyTranslations();

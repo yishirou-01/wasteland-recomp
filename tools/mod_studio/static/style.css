@@ -1,26 +1,37 @@
+/* ==========================================================================
+   Wasteland Recomp — Mod Studio (THAW Punk / Skate Zine Aesthetic)
+   ========================================================================== */
+
 :root {
   color-scheme: dark;
-  --bg-app: #0f141c;
-  --bg-panel: #161d28;
-  --bg-elevated: #1e2736;
-  --bg-hover: #253145;
-  --border: #2c394f;
-  --border-strong: #3e506e;
-  --text-primary: #eef2f8;
-  --text-secondary: #a2b2c8;
-  --text-muted: #7888a0;
-  --accent: #38bdf8;
-  --accent-hover: #7dd3fc;
-  --accent-text: #08131c;
+  --bg-app: #08080b;
+  --bg-panel: #0f0e14;
+  --bg-elevated: #17151f;
+  --bg-hover: #241523;
+  --border: #2a2434;
+  --border-strong: #44354e;
+  --text-primary: #f6f4f8;
+  --text-secondary: #b4aebf;
+  --text-muted: #7f778d;
+
+  /* Signature THAW Neon Magenta-Pink */
+  --accent: #ff0a78;
+  --accent-hover: #ff3a92;
+  --accent-deep: #c9005b;
+  --accent-glow: rgba(255, 10, 120, 0.36);
+  --accent-soft: rgba(255, 10, 120, 0.14);
+  --accent-text: #ffffff;
+
   --success: #34d399;
   --warning: #fbbf24;
-  --danger: #f87171;
-  --radius: 10px;
-  --radius-sm: 6px;
+  --danger: #ff4d6d;
+  --radius: 8px;
+  --radius-sm: 5px;
+  --topbar-h: 76px;
 
   accent-color: var(--accent);
-  --scrollbar-track: #121822;
-  --scrollbar-thumb: #3c4d68;
+  --scrollbar-track: #0c0b10;
+  --scrollbar-thumb: #593b52;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
@@ -49,13 +60,13 @@ html, body {
   background: var(--bg-app);
   color: var(--text-primary);
   font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.45;
   overflow: hidden;
 }
 
 ::selection {
-  background: rgba(56, 189, 248, 0.32);
+  background: rgba(255, 10, 120, 0.42);
   color: #ffffff;
 }
 
@@ -71,112 +82,262 @@ html, body {
   white-space: nowrap !important;
 }
 
-.hidden {
+.hidden,
+[hidden] {
   display: none !important;
 }
 
-/* Top Bar */
+/* ==========================================================================
+   Top Bar — Punk Skate Zine Banner
+   ========================================================================== */
 .topbar {
-  height: 56px;
+  position: relative;
+  height: var(--topbar-h);
   padding: 0 18px;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--border);
+  background:
+    linear-gradient(90deg, rgba(8, 8, 11, 0.92) 0%, rgba(8, 8, 11, 0.55) 28%, rgba(8, 8, 11, 0.35) 52%, rgba(8, 8, 11, 0.72) 78%, rgba(8, 8, 11, 0.95) 100%),
+    linear-gradient(180deg, rgba(8, 8, 11, 0.2) 0%, rgba(8, 8, 11, 0.78) 100%),
+    url("/assets/topbar-bg.jpg") center 28% / cover no-repeat;
+  border-bottom: 2px solid var(--accent);
+  box-shadow: 0 4px 24px rgba(255, 10, 120, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
+  z-index: 20;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
 }
 
-.brand-badge {
-  background: linear-gradient(135deg, #38bdf8, #818cf8);
-  color: #08131c;
-  font-weight: 800;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  padding: 5px 9px;
-  border-radius: var(--radius-sm);
-  user-select: none;
+.wasteland-logo {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.85));
 }
 
-.brand h1 {
+.wasteland-logo-img {
+  height: 54px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.brand-text h1 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
 }
 
 .subtitle {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
+  margin: 1px 0 0 0;
+  font-size: 11px;
+  color: #d6cee0;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
+/* Slanted Punk Zine Mode Switcher */
 .mode-switcher {
   display: inline-flex;
-  background: var(--bg-app);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px;
-  gap: 4px;
+  align-items: center;
+  background: rgba(10, 9, 14, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 4px 6px;
+  gap: 5px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
 }
 
 .mode-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 6px 14px;
-  border-radius: 999px;
+  position: relative;
+  border: 1px solid transparent;
+  background: rgba(24, 22, 31, 0.8);
+  color: #cfc8da;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 7px 13px;
+  border-radius: 4px;
+  transform: skewX(-10deg);
   cursor: pointer;
   user-select: none;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mode-btn .mode-label {
+  display: inline-block;
+  transform: skewX(10deg);
+  white-space: nowrap;
 }
 
 .mode-btn:hover {
-  color: var(--text-primary);
+  color: #ffffff;
+  border-color: rgba(255, 10, 120, 0.55);
+  background: rgba(38, 22, 38, 0.92);
 }
 
 .mode-btn.active {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: linear-gradient(135deg, #ff0a78 0%, #d40062 100%);
+  border-color: #ff5da8;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(255, 10, 120, 0.55);
 }
 
-.board-chip {
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
+/* ==========================================================================
+   Workspace 3-column layout
+   ========================================================================== */
+.workspace {
+  display: grid;
+  grid-template-columns: 295px 1fr 395px;
+  height: calc(100vh - var(--topbar-h));
+  overflow: hidden;
+  background: var(--bg-app);
+}
+
+/* ==========================================================================
+   Left Sidebar — Gritty Punk Catalog (Text-only character items)
+   ========================================================================== */
+.sidebar {
+  position: relative;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(255, 10, 120, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 12% 100%, rgba(255, 10, 120, 0.16) 0%, transparent 40%),
+    var(--bg-panel);
+  border-right: 1px solid var(--border-strong);
+  box-shadow: inset -1px 0 0 rgba(255, 10, 120, 0.18);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar-header {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(8, 8, 12, 0.55);
+}
+
+.search-input {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: rgba(7, 7, 10, 0.92);
+  color: var(--text-primary);
+  font-size: 13px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.cat-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip, .board-chip, .hud-chip, .world-chip {
+  border: 1px solid var(--border-strong);
+  background: rgba(24, 21, 32, 0.92);
   color: var(--text-secondary);
-  font-size: 12px;
-  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
   border-radius: 999px;
   cursor: pointer;
   user-select: none;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.board-chip:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.board-chip.active {
-  background: var(--accent);
+.chip:hover, .board-chip:hover, .hud-chip:hover, .world-chip:hover {
   border-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: 600;
+  color: #ffffff;
 }
 
+.chip.active, .board-chip.active, .hud-chip.active, .world-chip.active {
+  background: linear-gradient(135deg, #ff0a78, #d80063);
+  border-color: #ff5ca6;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 0 12px rgba(255, 10, 120, 0.42);
+}
+
+.npc-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.npc-item {
+  width: 100%;
+  text-align: left;
+  background: rgba(20, 18, 27, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.npc-item:hover {
+  background: rgba(36, 22, 36, 0.85);
+  border-color: rgba(255, 10, 120, 0.45);
+}
+
+.npc-item.active {
+  background: linear-gradient(90deg, rgba(255, 10, 120, 0.26) 0%, rgba(255, 10, 120, 0.08) 100%);
+  border-color: var(--accent);
+  box-shadow: 0 0 14px rgba(255, 10, 120, 0.28), inset 3px 0 0 var(--accent);
+}
+
+.npc-item-name {
+  font-weight: 700;
+  font-size: 13px;
+  display: block;
+  color: #ffffff;
+}
+
+.npc-item-role {
+  font-size: 11px;
+  color: var(--text-secondary);
+  display: block;
+}
+
+/* Board List & Inspector */
 .board-item-thumb {
   width: 24px;
   height: 44px;
@@ -219,7 +380,7 @@ html, body {
   border-radius: 18px;
   overflow: hidden;
   border: 2px solid var(--border-strong);
-  background: repeating-conic-gradient(#1f2937 0% 25%, #111827 0% 50%) 50% / 12px 12px;
+  background: repeating-conic-gradient(#1f1c29 0% 25%, #111018 0% 50%) 50% / 12px 12px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -239,128 +400,15 @@ html, body {
   min-width: 0;
 }
 
-/* Workspace 3-column layout */
-.workspace {
-  display: grid;
-  grid-template-columns: 290px 1fr 390px;
-  height: calc(100vh - 56px);
-  overflow: hidden;
-}
-
-/* Left Sidebar */
-.sidebar {
-  background: var(--bg-panel);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.sidebar-header {
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.search-input {
-  width: 100%;
-  padding: 8px 11px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--bg-app);
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
-.search-input::placeholder {
-  color: var(--text-muted);
-}
-
-.search-input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.cat-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.chip {
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 12px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.chip:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
-.npc-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.npc-item {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 9px 10px;
-  color: var(--text-primary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.npc-item:hover {
-  background: var(--bg-elevated);
-}
-
-.npc-item.active {
-  background: var(--bg-hover);
-  border-color: var(--accent);
-}
-
-.npc-item-name {
-  font-weight: 600;
-  font-size: 13px;
-  display: block;
-}
-
-.npc-item-role {
-  font-size: 11px;
-  color: var(--text-secondary);
-  display: block;
-}
-
-/* Center 3D Viewport */
+/* ==========================================================================
+   Center 3D Viewport — LA Concrete Skatepark Bowl Backdrop
+   ========================================================================== */
 .viewport-panel {
   position: relative;
-  background: radial-gradient(circle at 50% 35%, #1c2536 0%, #0d121a 100%);
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(8, 8, 12, 0.05) 0%, rgba(8, 8, 12, 0.52) 100%),
+    linear-gradient(180deg, rgba(8, 8, 12, 0.45) 0%, transparent 24%, transparent 78%, rgba(8, 8, 12, 0.72) 100%),
+    url("/assets/viewport-bg.jpg") center center / cover no-repeat;
   min-width: 0;
   min-height: 0;
 }
@@ -392,58 +440,71 @@ html, body {
 }
 
 .npc-title-bar {
-  background: rgba(15, 20, 28, 0.78);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
+  background: rgba(10, 9, 15, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 3px solid var(--accent);
   border-radius: var(--radius);
-  padding: 8px 14px;
+  padding: 9px 14px;
   pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 .npc-title-bar h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
 }
 
 .viewport-tools {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
   pointer-events: auto;
 }
 
 .btn-icon {
-  background: rgba(22, 29, 40, 0.84);
+  background: rgba(12, 11, 18, 0.86);
   backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ded8e8;
+  padding: 6px 11px;
   border-radius: var(--radius-sm);
   font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   user-select: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .btn-icon:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
+  color: #ffffff;
+  border-color: var(--accent);
+  background: rgba(34, 18, 34, 0.92);
 }
 
 .btn-icon.active {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: linear-gradient(135deg, rgba(255, 10, 120, 0.92), rgba(201, 0, 91, 0.92));
+  border-color: #ff66ad;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(255, 10, 120, 0.45);
 }
 
 .btn-icon-accent {
   text-decoration: none;
-  border-color: rgba(56, 189, 248, 0.55);
-  color: #7dd3fc;
+  background: linear-gradient(135deg, rgba(255, 10, 120, 0.88), rgba(201, 0, 91, 0.88));
+  border-color: #ff66ad;
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 
 .btn-icon-accent:hover {
-  background: rgba(56, 189, 248, 0.16);
+  background: linear-gradient(135deg, #ff2a8a, #e00068);
   color: #ffffff;
 }
 
@@ -460,17 +521,19 @@ html, body {
 
 .hint-text {
   font-size: 12px;
-  color: var(--text-secondary);
-  background: rgba(15, 20, 28, 0.72);
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
+  color: #e4dfec;
+  background: rgba(10, 9, 15, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 6px 12px;
+  border-radius: 999px;
 }
 
 .viewport-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(11, 15, 22, 0.72);
-  backdrop-filter: blur(4px);
+  background: rgba(8, 8, 12, 0.76);
+  backdrop-filter: blur(6px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -480,9 +543,9 @@ html, body {
 }
 
 .spinner {
-  width: 30px;
-  height: 30px;
-  border: 3px solid var(--border-strong);
+  width: 32px;
+  height: 32px;
+  border: 3px solid rgba(255, 255, 255, 0.16);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -492,10 +555,15 @@ html, body {
   to { transform: rotate(360deg); }
 }
 
-/* Right Inspector */
+/* ==========================================================================
+   Right Inspector — Punk Zine Tabs & Texture Cards
+   ========================================================================== */
 .inspector {
-  background: var(--bg-panel);
-  border-left: 1px solid var(--border);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(255, 10, 120, 0.14) 0%, transparent 45%),
+    var(--bg-panel);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: inset 1px 0 0 rgba(255, 10, 120, 0.16);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -504,30 +572,32 @@ html, body {
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-app);
+  border-bottom: 2px solid var(--accent);
+  background: #0a090e;
 }
 
 .tab-btn {
-  padding: 12px 10px;
+  padding: 13px 10px;
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
   color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   cursor: pointer;
   user-select: none;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .tab-btn:hover {
-  color: var(--text-primary);
+  color: #ffffff;
+  background: rgba(255, 10, 120, 0.12);
 }
 
 .tab-btn.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-  background: var(--bg-panel);
+  color: #ffffff;
+  background: linear-gradient(135deg, #ff0a78 0%, #cc005c 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .tab-panel {
@@ -540,11 +610,11 @@ html, body {
 }
 
 .panel-intro {
-  background: var(--bg-elevated);
+  background: rgba(22, 19, 30, 0.88);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-secondary);
 }
 
@@ -570,7 +640,7 @@ html, body {
 }
 
 .tex-card {
-  background: var(--bg-elevated);
+  background: rgba(22, 19, 30, 0.92);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 10px;
@@ -578,12 +648,17 @@ html, body {
   grid-template-columns: 72px 1fr;
   gap: 12px;
   align-items: center;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tex-card:hover {
+  border-color: var(--border-strong);
 }
 
 .tex-card.drag-over {
   border-color: var(--accent);
   background: var(--bg-hover);
+  box-shadow: 0 0 14px var(--accent-glow);
 }
 
 .tex-card.overridden {
@@ -596,7 +671,7 @@ html, body {
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  background: repeating-conic-gradient(#1f2937 0% 25%, #111827 0% 50%) 50% / 12px 12px;
+  background: repeating-conic-gradient(#1f1c29 0% 25%, #111018 0% 50%) 50% / 12px 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -625,8 +700,8 @@ html, body {
 .tex-csum {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  color: var(--text-primary);
-  font-weight: 600;
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .tex-actions {
@@ -641,31 +716,33 @@ html, body {
   border-radius: var(--radius);
   padding: 20px 14px;
   text-align: center;
-  background: var(--bg-app);
+  background: rgba(10, 9, 15, 0.85);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .dropzone:hover, .dropzone.drag-over {
   border-color: var(--accent);
-  background: rgba(56, 189, 248, 0.08);
+  background: var(--accent-soft);
+  box-shadow: 0 0 18px rgba(255, 10, 120, 0.22);
 }
 
 .dropzone-icon {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
+  background: rgba(255, 10, 120, 0.16);
+  border: 1px solid var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
-  font-size: 12px;
-  color: var(--accent);
+  font-size: 13px;
+  color: #ff6ab0;
 }
 
 /* Forms */
@@ -698,9 +775,16 @@ html, body {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  background: var(--bg-app);
+  background: rgba(8, 8, 12, 0.92);
   color: var(--text-primary);
   font-size: 13px;
+}
+
+.form-group input[type="number"]:focus,
+.form-group select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .rot-buttons {
@@ -715,16 +799,23 @@ html, body {
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-weight: 600;
+  font-weight: 700;
   font-size: 12px;
   cursor: pointer;
   user-select: none;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.rot-btn:hover {
+  border-color: var(--accent);
+  color: #ffffff;
 }
 
 .rot-btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: linear-gradient(135deg, #ff0a78, #d40062);
+  border-color: #ff5da8;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 10, 120, 0.42);
 }
 
 .checkbox-row {
@@ -745,13 +836,15 @@ html, body {
   color: var(--text-secondary);
 }
 
-/* Buttons & Pills */
+/* ==========================================================================
+   Buttons & Pills
+   ========================================================================== */
 .btn {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   padding: 8px 13px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
   user-select: none;
   display: inline-flex;
@@ -759,6 +852,7 @@ html, body {
   justify-content: center;
   gap: 6px;
   text-decoration: none;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
 .btn:disabled {
@@ -767,8 +861,8 @@ html, body {
 }
 
 .btn-sm {
-  padding: 5px 9px;
-  font-size: 12px;
+  padding: 5px 10px;
+  font-size: 11.5px;
 }
 
 .btn-full {
@@ -777,64 +871,70 @@ html, body {
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: linear-gradient(135deg, #ff0a78 0%, #d40062 100%);
+  border-color: #ff5da8;
+  color: #ffffff;
+  box-shadow: 0 2px 12px rgba(255, 10, 120, 0.35);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: linear-gradient(135deg, #ff2a8a 0%, #e6006b 100%);
+  box-shadow: 0 4px 16px rgba(255, 10, 120, 0.52);
 }
 
 .btn-secondary {
-  background: var(--bg-hover);
+  background: rgba(26, 23, 35, 0.95);
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
 
 .btn-secondary:hover:not(:disabled) {
   border-color: var(--accent);
+  background: rgba(44, 24, 42, 0.95);
 }
 
 .btn-danger-outline {
-  background: transparent;
-  border-color: rgba(248, 113, 113, 0.55);
-  color: var(--danger);
+  background: rgba(15, 11, 18, 0.82);
+  border-color: rgba(255, 10, 120, 0.65);
+  color: #ff6eb1;
 }
 
 .btn-danger-outline:hover:not(:disabled) {
-  background: rgba(248, 113, 113, 0.14);
+  background: rgba(255, 10, 120, 0.2);
+  color: #ffffff;
+  border-color: var(--accent);
 }
 
 .pill {
   font-size: 11px;
-  font-weight: 600;
-  padding: 3px 8px;
+  font-weight: 700;
+  padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
 }
 
 .pill-muted {
-  background: var(--bg-elevated);
+  background: rgba(18, 16, 25, 0.9);
   color: var(--text-secondary);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
 }
 
 .pill-info {
-  background: rgba(56, 189, 248, 0.16);
-  color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(255, 10, 120, 0.22);
+  color: #ff8dc2;
+  border: 1px solid rgba(255, 10, 120, 0.55);
 }
 
 .pill-success {
   background: rgba(52, 211, 153, 0.16);
   color: var(--success);
-  border: 1px solid rgba(52, 211, 153, 0.35);
+  border: 1px solid rgba(52, 211, 153, 0.42);
 }
 
 .pill-warning {
   background: rgba(251, 191, 36, 0.16);
   color: var(--warning);
-  border: 1px solid rgba(251, 191, 36, 0.35);
+  border: 1px solid rgba(251, 191, 36, 0.42);
 }
 
 .status-banner {
@@ -850,7 +950,7 @@ html, body {
 }
 
 .log-box {
-  background: #0a0e14;
+  background: #07070a;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 10px;
@@ -873,24 +973,29 @@ html, body {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--bg-elevated);
+  background: rgba(16, 14, 22, 0.96);
   border: 1px solid var(--accent);
-  color: var(--text-primary);
-  padding: 10px 16px;
+  color: #ffffff;
+  padding: 10px 18px;
   border-radius: var(--radius);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65), 0 0 18px rgba(255, 10, 120, 0.32);
   z-index: 100;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-/* Music Soundtrack Workspace */
+/* ==========================================================================
+   Music & Extra Skaters Full-Width Workspace
+   ========================================================================== */
 .music-workspace {
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg-app);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(255, 10, 120, 0.1) 0%, transparent 40%),
+    radial-gradient(circle at 88% 100%, rgba(255, 10, 120, 0.1) 0%, transparent 40%),
+    var(--bg-app);
   padding: 16px 22px 14px;
   gap: 14px;
 }
@@ -902,7 +1007,8 @@ html, body {
   flex-wrap: wrap;
   gap: 14px;
   background: var(--bg-panel);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
   border-radius: var(--radius);
   padding: 14px 18px;
 }
@@ -910,7 +1016,7 @@ html, body {
 .music-title-group h2 {
   margin: 0 0 2px 0;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .music-capacity-box {
@@ -937,7 +1043,7 @@ html, body {
 
 .music-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #38bdf8, #34d399);
+  background: linear-gradient(90deg, #ff0a78, #ff66ad);
   border-radius: 999px;
   transition: width 0.25s ease;
 }
@@ -952,17 +1058,18 @@ html, body {
   border: 2px dashed var(--border-strong);
   border-radius: var(--radius);
   padding: 16px 18px;
-  background: var(--bg-panel);
+  background: rgba(15, 14, 20, 0.9);
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 14px;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
-.music-dropzone:hover, .music-dropzone.drag-over {
+.music-dropzone:hover, .music-dropzone.drag-over, .music-dropzone.dragover {
   border-color: var(--accent);
-  background: rgba(56, 189, 248, 0.08);
+  background: var(--accent-soft);
+  box-shadow: 0 0 18px rgba(255, 10, 120, 0.2);
 }
 
 .music-dropzone-text {
@@ -1011,7 +1118,7 @@ html, body {
 
 .music-track-row.playing {
   border-color: var(--accent);
-  background: rgba(56, 189, 248, 0.1);
+  background: var(--accent-soft);
 }
 
 .music-play-btn {
@@ -1031,7 +1138,7 @@ html, body {
 .music-play-btn:hover, .music-track-row.playing .music-play-btn {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--accent-text);
+  color: #ffffff;
 }
 
 .music-track-info {
@@ -1042,7 +1149,7 @@ html, body {
 }
 
 .music-track-title {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13.5px;
   white-space: nowrap;
   overflow: hidden;
@@ -1070,7 +1177,7 @@ html, body {
   justify-content: space-between;
   gap: 16px;
   background: var(--bg-panel);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   padding: 10px 16px;
 }
@@ -1101,7 +1208,9 @@ html, body {
   height: 36px;
 }
 
-/* HUD / UI Texture Workspace */
+/* ==========================================================================
+   HUD / UI & World Texture Workspaces
+   ========================================================================== */
 .hud-workspace {
   grid-column: 1 / -1;
   display: grid;
@@ -1130,29 +1239,6 @@ html, body {
   max-width: 380px;
 }
 
-.hud-chip {
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.hud-chip:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.hud-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
 .hud-grid {
   flex: 1;
   min-height: 0;
@@ -1175,17 +1261,18 @@ html, body {
   cursor: pointer;
   text-align: left;
   color: var(--text-primary);
-  transition: border-color 0.12s ease, background 0.12s ease;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
 .hud-card:hover {
-  border-color: var(--border-strong);
+  border-color: rgba(255, 10, 120, 0.55);
   background: var(--bg-elevated);
 }
 
 .hud-card.active {
   border-color: var(--accent);
-  background: rgba(56, 189, 248, 0.12);
+  background: var(--accent-soft);
+  box-shadow: 0 0 12px rgba(255, 10, 120, 0.25);
 }
 
 .hud-card.overridden {
@@ -1196,7 +1283,7 @@ html, body {
   height: 76px;
   border-radius: 4px;
   border: 1px solid var(--border);
-  background: repeating-conic-gradient(#1f2937 0% 25%, #111827 0% 50%) 50% / 12px 12px;
+  background: repeating-conic-gradient(#1f1c29 0% 25%, #111018 0% 50%) 50% / 12px 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1213,7 +1300,7 @@ html, body {
 
 .hud-card-name {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1229,7 +1316,7 @@ html, body {
 
 .hud-inspector {
   background: var(--bg-panel);
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--border-strong);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1240,7 +1327,7 @@ html, body {
   height: 180px;
   border-radius: var(--radius);
   border: 1px solid var(--border-strong);
-  background: repeating-conic-gradient(#1f2937 0% 25%, #111827 0% 50%) 50% / 16px 16px;
+  background: repeating-conic-gradient(#1f1c29 0% 25%, #111018 0% 50%) 50% / 16px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1261,7 +1348,6 @@ html, body {
   align-items: flex-start;
 }
 
-/* World & Vehicles Texture Workspace */
 .world-workspace {
   grid-column: 1 / -1;
   display: grid;
@@ -1272,7 +1358,7 @@ html, body {
 
 .world-zones-sidebar {
   background: var(--bg-panel);
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--border-strong);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1285,29 +1371,6 @@ html, body {
   gap: 8px;
 }
 
-.world-chip {
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.world-chip:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.world-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
 .world-load-more {
   display: flex;
   justify-content: center;
@@ -1318,9 +1381,9 @@ html, body {
 .lang-switcher {
   display: inline-flex;
   align-items: center;
-  background: var(--bg-elevated, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  border-radius: 8px;
+  background: rgba(12, 11, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
   padding: 2px;
   gap: 2px;
 }
@@ -1329,21 +1392,21 @@ html, body {
   appearance: none;
   border: none;
   background: transparent;
-  color: var(--text-muted, #9aa4b2);
+  color: var(--text-secondary);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.04em;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
 .lang-btn:hover {
-  color: var(--text, #f1f5f9);
+  color: #ffffff;
 }
 
 .lang-btn.active {
-  background: var(--accent, #f59e0b);
-  color: #0b0e14;
+  background: var(--accent);
+  color: #ffffff;
 }

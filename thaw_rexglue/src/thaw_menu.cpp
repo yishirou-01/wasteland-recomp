@@ -2,6 +2,7 @@
 #include "thaw_paths.h"
 
 #include "thaw_app_state.h"
+#include "thaw_custom_skaters.h"
 #include "thaw_pause.h"
 #include "thaw_resolution.h"
 #include "thaw_save_fix.h"
@@ -19,6 +20,7 @@
 
 #include <imgui.h>
 
+#include <rex/audio/audio_system.h>
 #include <rex/cvar.h>
 #include <rex/graphics/native_renderer.h>
 #include <rex/logging.h>
@@ -27,6 +29,14 @@
 #include <rex/ui/imgui_drawer.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/virtual_key.h>
+
+static std::atomic<float> g_thaw_active_aspect{0.0f};
+static std::atomic<float> g_thaw_active_fov_deg{60.0f};
+
+extern "C" void ThawGetActiveProjectionOverrides(float* out_aspect, float* out_fov_deg) {
+  if (out_aspect) *out_aspect = g_thaw_active_aspect.load(std::memory_order_relaxed);
+  if (out_fov_deg) *out_fov_deg = g_thaw_active_fov_deg.load(std::memory_order_relaxed);
+}
 #include <rex/ui/window.h>
 #include <rex/ui/window_listener.h>
 #include <rex/ui/windowed_app_context.h>
@@ -48,7 +58,14 @@ extern "C" float ThawGetDrawDistSqScale() {
   return g_thaw_draw_dist_sq_scale.load(std::memory_order_relaxed);
 }
 
+static std::atomic<rex::audio::AudioSystem*> g_thaw_audio_system{nullptr};
+
 namespace thaw_menu {
+
+void SetAudioSystem(rex::system::IAudioSystem* audio_system) {
+  g_thaw_audio_system.store(static_cast<rex::audio::AudioSystem*>(audio_system),
+                            std::memory_order_release);
+}
 
 // Xbox 360-faithful default values shared between CVar definitions and ResetDefaults().
 namespace defaults {
@@ -283,6 +300,8 @@ rex::graphics::NativeVisualSettings BuildVisualSettings(bool apply_env_overrides
       std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_fov)), 45.0f, 110.0f);
   const int aspect_mode = std::clamp(int(REXCVAR_GET(thaw_native_aspect_mode)), 0, 4);
   s.aspect_ratio = ResolveAspectRatioForMode(aspect_mode, window_aspect);
+  g_thaw_active_aspect.store(s.aspect_ratio, std::memory_order_relaxed);
+  g_thaw_active_fov_deg.store(s.fov_degrees, std::memory_order_relaxed);
   s.cel_enabled = REXCVAR_GET(thaw_native_cel);
   s.cel_outline = std::clamp(static_cast<float>(REXCVAR_GET(thaw_native_cel_outline)), 0.0f, 1.5f);
   s.cel_thickness =
@@ -431,46 +450,58 @@ float EffectiveResScale() {
 struct ModernThemeGuard {
   ModernThemeGuard() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 6.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 6.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f, 18.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 6.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 5.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f, 16.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 6.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 9.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
 
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.055f, 0.067f, 0.094f, 0.96f));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.086f, 0.106f, 0.149f, 0.92f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.17f, 0.21f, 0.29f, 0.85f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.12f, 0.145f, 0.20f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.16f, 0.20f, 0.27f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.20f, 0.24f, 0.33f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.16f, 0.22f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.19f, 0.23f, 0.32f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.96f, 0.62f, 0.04f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.96f, 0.62f, 0.04f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0.96f, 0.62f, 0.04f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(1.0f, 0.72f, 0.20f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.96f, 0.62f, 0.04f, 0.22f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.96f, 0.62f, 0.04f, 0.34f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.96f, 0.62f, 0.04f, 0.45f));
-    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.18f, 0.22f, 0.30f, 0.8f));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.93f, 0.95f, 0.98f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.55f, 0.61f, 0.71f, 1.0f));
+    // Wasteland Recomp Punk / Skate Zine Palette (matches Mod Studio)
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.031f, 0.031f, 0.043f, 0.97f));       // #08080b
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.059f, 0.055f, 0.078f, 0.96f));        // #0f0e14
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.21f, 0.16f, 0.25f, 0.90f));            // #352940
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.098f, 0.090f, 0.133f, 1.0f));         // #191722
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.165f, 0.102f, 0.169f, 1.0f));  // #2a1a2b
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.220f, 0.110f, 0.200f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.106f, 0.098f, 0.145f, 1.0f));          // #1b1925
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.180f, 0.110f, 0.184f, 1.0f));   // #2e1c2f
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.00f, 0.039f, 0.471f, 1.0f));     // #ff0a78
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(1.00f, 0.039f, 0.471f, 1.0f));        // #ff0a78
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(1.00f, 0.039f, 0.471f, 1.0f));       // #ff0a78
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(1.00f, 0.227f, 0.573f, 1.0f)); // #ff3a92
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.125f, 0.086f, 0.145f, 0.95f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(1.00f, 0.039f, 0.471f, 0.28f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(1.00f, 0.039f, 0.471f, 0.42f));
+    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.24f, 0.17f, 0.29f, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.965f, 0.957f, 0.973f, 1.0f));            // #f6f4f8
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.65f, 0.61f, 0.72f, 1.0f));       // #a69bb8
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0.043f, 0.039f, 0.063f, 0.90f));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(0.42f, 0.16f, 0.32f, 0.92f));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(1.00f, 0.039f, 0.471f, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, ImVec4(1.00f, 0.227f, 0.573f, 1.0f));
   }
   ~ModernThemeGuard() {
-    ImGui::PopStyleColor(18);
+    ImGui::PopStyleColor(22);
     ImGui::PopStyleVar(10);
   }
 };
 
+constexpr ImVec4 kMagenta = ImVec4(1.00f, 0.039f, 0.471f, 1.0f);        // #ff0a78
+constexpr ImVec4 kMagentaHover = ImVec4(1.00f, 0.227f, 0.573f, 1.0f);   // #ff3a92
+constexpr ImVec4 kMagentaSoft = ImVec4(1.00f, 0.039f, 0.471f, 0.20f);
+constexpr ImVec4 kSuccessMint = ImVec4(0.204f, 0.827f, 0.600f, 1.0f);   // #34d399
+constexpr ImVec4 kWarnGold = ImVec4(0.984f, 0.749f, 0.141f, 1.0f);      // #fbbf24
+constexpr ImVec4 kDangerRed = ImVec4(1.00f, 0.302f, 0.427f, 1.0f);      // #ff4d6d
+
 bool SegmentedButton(const char* label, bool selected, float width = 0.0f) {
   if (selected) {
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.96f, 0.62f, 0.04f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.68f, 0.14f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.06f, 0.08f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, kMagenta);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kMagentaHover);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
   }
   const bool clicked = ImGui::Button(label, ImVec2(width, 30.0f));
   if (selected) {
@@ -480,15 +511,58 @@ bool SegmentedButton(const char* label, bool selected, float width = 0.0f) {
 }
 
 void SectionHeader(const char* title, const char* badge = nullptr,
-                   ImVec4 badge_color = ImVec4(0.13f, 0.77f, 0.37f, 1.0f)) {
+                   ImVec4 badge_color = kSuccessMint) {
   ImGui::Spacing();
-  ImGui::TextColored(ImVec4(0.96f, 0.62f, 0.04f, 1.0f), "%s", title);
+  ImGui::SetWindowFontScale(1.06f);
+  ImGui::TextColored(kMagentaHover, "%s", title);
+  ImGui::SetWindowFontScale(1.0f);
   if (badge) {
     ImGui::SameLine();
+    ImGui::SetWindowFontScale(0.92f);
     ImGui::TextColored(badge_color, "  [%s]", badge);
+    ImGui::SetWindowFontScale(1.0f);
   }
   ImGui::Separator();
   ImGui::Spacing();
+}
+
+void SubLabel(const char* text) {
+  ImGui::SetWindowFontScale(1.03f);
+  ImGui::TextColored(ImVec4(0.92f, 0.89f, 0.96f, 1.0f), "%s", text);
+  ImGui::SetWindowFontScale(1.0f);
+}
+
+void HintCaption(const char* text) {
+  ImGui::SetWindowFontScale(0.94f);
+  ImGui::TextColored(ImVec4(0.68f, 0.64f, 0.76f, 0.95f), "%s", text);
+  ImGui::SetWindowFontScale(1.0f);
+}
+
+bool CategoryGroup(const char* id_label, bool default_open = true) {
+  ImGui::Spacing();
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 8.0f));
+  ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.118f, 0.086f, 0.145f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(1.00f, 0.039f, 0.471f, 0.26f));
+  ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(1.00f, 0.039f, 0.471f, 0.40f));
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.96f, 0.99f, 1.0f));
+  ImGui::SetWindowFontScale(1.08f);
+  const ImGuiTreeNodeFlags flags =
+      default_open ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+  const bool open = ImGui::CollapsingHeader(id_label, flags);
+  // Subtle magenta left accent bar on each group header.
+  const ImVec2 rmin = ImGui::GetItemRectMin();
+  const ImVec2 rmax = ImGui::GetItemRectMax();
+  ImGui::GetWindowDrawList()->AddRectFilled(
+      rmin, ImVec2(rmin.x + 3.5f, rmax.y),
+      ImGui::ColorConvertFloat4ToU32(open ? kMagenta : ImVec4(0.45f, 0.25f, 0.42f, 0.9f)),
+      2.0f);
+  ImGui::SetWindowFontScale(1.0f);
+  ImGui::PopStyleColor(4);
+  ImGui::PopStyleVar();
+  if (open) {
+    ImGui::Spacing();
+  }
+  return open;
 }
 
 }  // namespace
@@ -507,6 +581,13 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
   }
 
   ~ThawMenuDialog() override {
+    if (visible_) {
+      visible_ = false;
+      g_thaw_game_paused.store(false, std::memory_order_relaxed);
+      if (auto* audio = g_thaw_audio_system.load(std::memory_order_acquire)) {
+        audio->Resume();
+      }
+    }
     if (dirty_ || thaw_res::NeedsPersist()) {
       rex::cvar::SaveConfig(config_path_);
       thaw_res::ClearNeedsPersist();
@@ -525,11 +606,23 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
   }
 
   void set_visible(bool visible) {
+    if (visible == visible_) return;
     visible_ = visible;
-    g_thaw_game_paused.store(visible_, std::memory_order_relaxed);
+    auto* audio = g_thaw_audio_system.load(std::memory_order_acquire);
     if (visible_) {
+      // Pause AudioSystem (AudioWorker + XmaDecoder) BEFORE parking the main
+      // guest thread so the music ring buffer doesn't drain/underrun while F1
+      // is open.
+      if (audio) {
+        audio->Pause();
+      }
+      g_thaw_game_paused.store(true, std::memory_order_relaxed);
       RefreshSaveInfo();
     } else {
+      g_thaw_game_paused.store(false, std::memory_order_relaxed);
+      if (audio) {
+        audio->Resume();
+      }
       capturing_cvar_.clear();
       if (dirty_ || thaw_res::NeedsPersist()) {
         rex::cvar::SaveConfig(config_path_);
@@ -612,7 +705,7 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
     // Subtle full-screen dim backdrop behind the modal panel.
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.02f, 0.03f, 0.05f, 0.55f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.02f, 0.015f, 0.03f, 0.62f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::Begin("##ThawBackdrop", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
@@ -623,24 +716,35 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
 
     ModernThemeGuard theme;
 
-    const float win_w = std::min(920.0f, io.DisplaySize.x - 48.0f);
-    const float win_h = std::min(640.0f, io.DisplaySize.y - 48.0f);
+    const float win_w = std::min(960.0f, io.DisplaySize.x - 40.0f);
+    const float win_h = std::min(660.0f, io.DisplaySize.y - 40.0f);
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
                             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(win_w, win_h), ImGuiCond_Always);
 
     const ImGuiWindowFlags win_flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
-                                       ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove;
+                                       ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                                       ImGuiWindowFlags_NoScrollbar |
+                                       ImGuiWindowFlags_NoScrollWithMouse;
     if (ImGui::Begin("##ThawModernMenu", nullptr, win_flags)) {
+      // Wasteland Recomp neon magenta top accent bar
+      {
+        const ImVec2 wpos = ImGui::GetWindowPos();
+        const ImVec2 wsize = ImGui::GetWindowSize();
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            wpos, ImVec2(wpos.x + wsize.x, wpos.y + 3.0f),
+            ImGui::ColorConvertFloat4ToU32(kMagenta));
+      }
       DrawHeader();
       ImGui::Separator();
       ImGui::Spacing();
 
-      const float footer_h = 52.0f;
+      const float footer_h = 58.0f;
       const float body_h = std::max(200.0f, ImGui::GetContentRegionAvail().y - footer_h);
 
       // Left navigation sidebar.
-      ImGui::BeginChild("##Sidebar", ImVec2(195.0f, body_h), true);
+      ImGui::BeginChild("##Sidebar", ImVec2(220.0f, body_h), true,
+                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
       DrawSidebar();
       ImGui::EndChild();
 
@@ -661,6 +765,9 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
         case Page::kSaves:
           DrawSavesPage();
           break;
+        case Page::kSkaters:
+          DrawSkatersPage();
+          break;
       }
       ImGui::EndChild();
 
@@ -673,7 +780,7 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
   }
 
  private:
-  enum class Page { kGraphics = 0, kDisplay = 1, kControls = 2, kSaves = 3 };
+  enum class Page { kGraphics = 0, kDisplay = 1, kControls = 2, kSaves = 3, kSkaters = 4 };
 
   void ShowToast(std::string msg, int frames = 180) {
     toast_message_ = std::move(msg);
@@ -703,10 +810,10 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
 
   void DrawFpsOverlay(ImGuiIO& io) {
     if (!REXCVAR_GET(thaw_fps_overlay)) return;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 6.0f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.05f, 0.06f, 0.09f, 0.78f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.20f, 0.25f, 0.34f, 0.8f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.031f, 0.031f, 0.043f, 0.84f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.00f, 0.039f, 0.471f, 0.55f));
 
     const float margin = 14.0f;
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - margin, margin), ImGuiCond_Always,
@@ -716,12 +823,12 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
     if (ImGui::Begin("##ThawFpsPill", nullptr, flags)) {
-      ImGui::TextColored(ImVec4(0.96f, 0.62f, 0.04f, 1.0f), "THAW VULKAN");
+      ImGui::TextColored(kMagentaHover, "WASTELAND");
       ImGui::SameLine();
       ImGui::TextDisabled("|");
       ImGui::SameLine();
       if (g_thaw_game_paused.load(std::memory_order_relaxed)) {
-        ImGui::TextColored(ImVec4(0.98f, 0.80f, 0.20f, 1.0f), "%s", Tr("PAUSED", "PAUSADO"));
+        ImGui::TextColored(kWarnGold, "%s", Tr("PAUSED", "PAUSADO"));
       } else {
         static uint64_t s_prev_frames = 0;
         static auto s_prev_time = std::chrono::steady_clock::now();
@@ -738,9 +845,7 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
         }
         const float fps = s_presented_fps > 0.0f ? s_presented_fps : io.Framerate;
         const float ms = fps > 0.0f ? 1000.0f / fps : 0.0f;
-        const ImVec4 color = fps >= 57.0f   ? ImVec4(0.18f, 0.88f, 0.45f, 1.0f)
-                             : fps >= 30.0f ? ImVec4(0.98f, 0.78f, 0.18f, 1.0f)
-                                            : ImVec4(0.96f, 0.30f, 0.30f, 1.0f);
+        const ImVec4 color = fps >= 57.0f ? kSuccessMint : fps >= 30.0f ? kWarnGold : kDangerRed;
         ImGui::TextColored(color, "%.1f FPS", fps);
         ImGui::SameLine();
         ImGui::TextDisabled("(%.1f ms)", ms);
@@ -762,18 +867,25 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
 
   void DrawHeader() {
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(ImVec4(0.96f, 0.62f, 0.04f, 1.0f), "THAW");
-    ImGui::SameLine(0.0f, 6.0f);
-    ImGui::TextUnformatted(Tr("//  NATIVE VULKAN RENDERER", "//  RENDERER NATIVO VULKAN"));
-    ImGui::SameLine();
-    ImGui::TextColored(ImVec4(0.18f, 0.88f, 0.45f, 1.0f), "%s",
-                       Tr("   [PAUSED]", "   [PAUSADO]"));
+    ImGui::SetWindowFontScale(1.12f);
+    ImGui::TextColored(ImVec4(1.0f, 1.0f, 1.0f, 1.0f), "WASTELAND");
+    ImGui::SameLine(0.0f, 5.0f);
+    ImGui::TextColored(kMagenta, "RECOMP");
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::SameLine(0.0f, 10.0f);
+    ImGui::TextDisabled("//");
+    ImGui::SameLine(0.0f, 8.0f);
+    ImGui::TextUnformatted(Tr("NATIVE VULKAN", "VULKAN NATIVO"));
+    ImGui::SameLine(0.0f, 10.0f);
+    ImGui::TextColored(kSuccessMint, "%s", Tr("[PAUSED]", "[PAUSADO]"));
 
-    const float right_x = ImGui::GetWindowWidth() - 410.0f;
+    const float right_x = ImGui::GetWindowWidth() - 415.0f;
     if (right_x > ImGui::GetCursorPosX() + 10.0f) {
       ImGui::SameLine(right_x);
+      ImGui::SetWindowFontScale(0.92f);
       ImGui::TextDisabled("%s", Tr("F1/Esc: close  ·  F2: FPS  ·  F8: scale",
                                    "F1/Esc: cerrar  ·  F2: FPS  ·  F8: escala"));
+      ImGui::SetWindowFontScale(1.0f);
       ImGui::SameLine(0.0f, 12.0f);
       const bool es = IsEs();
       if (SegmentedButton("EN##lang", !es, 34.0f)) {
@@ -796,61 +908,72 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       Page page;
     };
     const NavItem items[] = {
-        {Tr("Graphics", "Gráficos"), Tr("Resolution, MSAA, Bloom", "Resolución, MSAA, Bloom"),
+        {Tr("Graphics", "Gráficos"), Tr("Quality, FOV, Post-FX", "Calidad, FOV, Post-FX"),
          Page::kGraphics},
         {Tr("Display & FPS", "Pantalla y FPS"),
-         Tr("Window, V-Sync, Overlay", "Ventana, V-Sync, Overlay"), Page::kDisplay},
+         Tr("Window, V-Sync, Language", "Ventana, V-Sync, Idioma"), Page::kDisplay},
         {Tr("Controls", "Controles"), Tr("Keyboard & 360 pad", "Teclado y mando 360"),
          Page::kControls},
         {Tr("Saves", "Guardado"), Tr("Backups & repair", "Copias y reparación"), Page::kSaves},
+        {Tr("Skaters", "Skaters"), Tr("reTHAWed custom roster", "Skaters extra reTHAWed"),
+         Page::kSkaters},
     };
     for (const auto& item : items) {
       const bool selected = (active_page_ == item.page);
       if (selected) {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.96f, 0.62f, 0.04f, 0.20f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.96f, 0.62f, 0.04f, 0.28f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.72f, 0.18f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.00f, 0.039f, 0.471f, 0.22f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.00f, 0.039f, 0.471f, 0.32f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
       } else {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.20f, 0.28f, 0.8f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.84f, 0.88f, 0.94f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.165f, 0.102f, 0.169f, 0.85f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.88f, 0.86f, 0.92f, 1.0f));
       }
-      ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.06f, 0.5f));
+      ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.08f, 0.5f));
+      ImGui::SetWindowFontScale(1.04f);
       if (ImGui::Button(item.label, ImVec2(-1.0f, 38.0f))) {
         active_page_ = item.page;
         if (item.page == Page::kSaves) RefreshSaveInfo();
+        if (item.page == Page::kSkaters) thaw::custom_skaters::Manager().EnsureScanned();
+      }
+      ImGui::SetWindowFontScale(1.0f);
+      if (selected) {
+        const ImVec2 rmin = ImGui::GetItemRectMin();
+        const ImVec2 rmax = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            rmin, ImVec2(rmin.x + 3.5f, rmax.y), ImGui::ColorConvertFloat4ToU32(kMagenta), 2.0f);
       }
       ImGui::PopStyleVar();
       ImGui::PopStyleColor(3);
-      ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 2.0f);
+      ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 1.0f);
       ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 12.0f);
-      ImGui::SetWindowFontScale(0.78f);
-      ImGui::TextColored(ImVec4(0.54f, 0.60f, 0.69f, 0.78f), "%s", item.subtitle);
+      ImGui::SetWindowFontScale(0.90f);
+      ImGui::TextColored(selected ? ImVec4(0.98f, 0.52f, 0.72f, 0.95f)
+                                  : ImVec4(0.65f, 0.61f, 0.72f, 0.90f),
+                         "%s", item.subtitle);
       ImGui::SetWindowFontScale(1.0f);
-      ImGui::Dummy(ImVec2(0.0f, 4.0f));
+      ImGui::Dummy(ImVec2(0.0f, 5.0f));
     }
 
     // Bottom status summary inside sidebar.
     const float avail_y = ImGui::GetContentRegionAvail().y;
-    if (avail_y > 70.0f) {
+    if (avail_y > 72.0f) {
       ImGui::SetCursorPosY(ImGui::GetCursorPosY() + avail_y - 68.0f);
       ImGui::Separator();
       ImGui::Spacing();
       const float scale = EffectiveResScale();
+      ImGui::SetWindowFontScale(0.92f);
       ImGui::TextDisabled(Tr("3D Output: %dx%d", "Salida 3D: %dx%d"),
                           int(std::lround(1280.0f * scale)),
                           int(std::lround(720.0f * scale)));
       ImGui::TextDisabled("MSAA %dx · AF %dx",
                           std::clamp(int(REXCVAR_GET(thaw_native_msaa)), 1, 4),
                           std::clamp(int(REXCVAR_GET(thaw_native_aniso)), 1, 16));
+      ImGui::SetWindowFontScale(1.0f);
     }
   }
 
   void DrawGraphicsPage() {
-    // 0. 1-Click Visual Presets
-    SectionHeader(Tr("VISUAL PRESETS (1-CLICK)", "PERFILES VISUALES (1 CLIC)"),
-                  Tr("LIVE", "EN VIVO"));
-    const float vp_w = (ImGui::GetContentRegionAvail().x - 24.0f) / 3.0f;
     auto apply_visual_preset = [&](int id) {
       // Start from clean baseline for post-effects
       REXCVAR_SET(thaw_native_cel, false);
@@ -887,7 +1010,7 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
         REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.65);
         REXCVAR_SET(thaw_native_fog, true);
         REXCVAR_SET(thaw_native_fog_preset, 0);
-        REXCVAR_SET(thaw_native_fog_density, 0.20);
+        REXCVAR_SET(thaw_native_fog_density, 0.09);
         REXCVAR_SET(thaw_native_fog_start, 18.0);
         REXCVAR_SET(thaw_native_godrays, true);
         REXCVAR_SET(thaw_native_godrays_intensity, 0.55);
@@ -895,7 +1018,8 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
         REXCVAR_SET(thaw_native_dof_strength, 0.20);
         REXCVAR_SET(thaw_native_dof_focus, 8.8);
         REXCVAR_SET(thaw_native_dof_range, 15.8);
-        REXCVAR_SET(thaw_native_contrast, 1.04);
+        REXCVAR_SET(thaw_native_exposure, 1.20);
+        REXCVAR_SET(thaw_native_contrast, 0.93);
         REXCVAR_SET(thaw_native_saturation, 0.80);
         REXCVAR_SET(thaw_native_vignette, 0.10);
       } else if (id == 2) {
@@ -913,8 +1037,8 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
         REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.75);
         REXCVAR_SET(thaw_native_film_grain, 0.06);
         REXCVAR_SET(thaw_native_chromatic_aberration, 0.08);
-        REXCVAR_SET(thaw_native_exposure, 1.08);
-        REXCVAR_SET(thaw_native_contrast, 0.88);
+        REXCVAR_SET(thaw_native_exposure, 1.23);
+        REXCVAR_SET(thaw_native_contrast, 0.85);
         REXCVAR_SET(thaw_native_saturation, 0.65);
         REXCVAR_SET(thaw_native_vignette, 0.22);
       } else if (id == 3) {
@@ -931,6 +1055,7 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
         REXCVAR_SET(thaw_native_contact_shadows_intensity, 0.55);
         REXCVAR_SET(thaw_native_film_grain, 0.24);
         REXCVAR_SET(thaw_native_chromatic_aberration, 0.38);
+        REXCVAR_SET(thaw_native_exposure, 1.14);
         REXCVAR_SET(thaw_native_contrast, 0.90);
         REXCVAR_SET(thaw_native_saturation, 0.82);
         REXCVAR_SET(thaw_native_vignette, 0.32);
@@ -958,672 +1083,724 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       ShowToast(std::string(Tr("Preset applied: ", "Perfil aplicado: ")) + name);
     };
 
-    if (SegmentedButton(Tr("Xbox 360 Vanilla", "Xbox 360 Original"), false, vp_w)) {
-      apply_visual_preset(0);
-    }
-    ImGui::SameLine();
-    if (SegmentedButton(Tr("California Sunset", "Atardecer California"), false, vp_w)) {
-      apply_visual_preset(1);
-    }
-    ImGui::SameLine();
-    if (SegmentedButton(Tr("Urban Night", "Noche Urbana"), false, vp_w)) {
-      apply_visual_preset(2);
-    }
-    const float vp_w2 = (ImGui::GetContentRegionAvail().x - 12.0f) * 0.5f;
-    if (SegmentedButton(Tr("90s Skate Video", "Video Skate 90s"), false, vp_w2)) {
-      apply_visual_preset(3);
-    }
-    ImGui::SameLine();
-    if (SegmentedButton(Tr("Jet Set / Comic", "Jet Set / Cómic"), false, vp_w2)) {
-      apply_visual_preset(4);
-    }
-
-    // 1. Internal Resolution
-    SectionHeader(Tr("INTERNAL 3D RESOLUTION", "RESOLUCIÓN INTERNA 3D"), Tr("LIVE", "EN VIVO"));
-    const float cur_scale = EffectiveResScale();
-    struct ResPreset {
-      const char* label;
-      float scale;
-    };
-    const ResPreset presets[] = {
-        {"720p (1x)", 1.0f},
-        {"1080p (1.5x)", 1.5f},
-        {"1440p (2x)", 2.0f},
-        {"4K (3x)", 3.0f},
-    };
     const float btn_w = (ImGui::GetContentRegionAvail().x - 30.0f) * 0.25f;
-    for (int i = 0; i < 4; ++i) {
-      if (i > 0) ImGui::SameLine();
-      const bool sel = std::abs(cur_scale - presets[i].scale) < 0.15f;
-      if (SegmentedButton(presets[i].label, sel, btn_w)) {
-        ApplyResolutionPreset(presets[i].scale);
+
+    // -------------------------------------------------------------------------
+    // GROUP 1: Presets & Core Quality (Resolution, MSAA, AF, Shadows, Upscaler)
+    // -------------------------------------------------------------------------
+    if (CategoryGroup(Tr("PRESETS & CORE QUALITY##grp_core",
+                         "PERFILES Y CALIDAD BASE##grp_core"),
+                      true)) {
+      SubLabel(Tr("Visual Presets (1-Click)", "Perfiles Visuales (1 Clic)"));
+      const float vp_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
+      if (SegmentedButton(Tr("Xbox 360 Vanilla", "Xbox 360 Original"), false, vp_w)) {
+        apply_visual_preset(0);
       }
-    }
-    ImGui::TextDisabled("%s", Tr("Renders the native 3D scene at higher resolution. You can also cycle with F8.",
-                                 "Renderiza la escena 3D nativa a mayor resolución. También puedes ciclarla con F8."));
-
-    // 2. Anti-Aliasing & Anisotropic Filtering
-    SectionHeader(Tr("SHARPNESS & ANTI-ALIASING", "NITIDEZ Y SUAVIZADO"), Tr("LIVE", "EN VIVO"));
-    ImGui::TextUnformatted(Tr("Hardware MSAA Anti-Aliasing", "Anti-Aliasing MSAA por hardware"));
-    int cur_msaa = std::clamp(int(REXCVAR_GET(thaw_native_msaa)), 1, 4);
-    const int msaa_vals[] = {1, 2, 4};
-    const char* msaa_labels[] = {
-        Tr("Off (1x)", "Desactivado (1x)"),
-        Tr("MSAA 2x (360)", "MSAA 2x (360)"),
-        Tr("MSAA 4x (High)", "MSAA 4x (Alto)"),
-    };
-    const float msaa_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
-    for (int i = 0; i < 3; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(msaa_labels[i], cur_msaa == msaa_vals[i], msaa_w)) {
-        REXCVAR_SET(thaw_native_msaa, msaa_vals[i]);
-        PushVisualSettings();
-        dirty_ = true;
-        ShowToast(msaa_vals[i] > 1
-                      ? "MSAA " + std::to_string(msaa_vals[i]) +
-                            Tr("x applied live", "x aplicado en vivo")
-                      : Tr("MSAA disabled live", "MSAA desactivado en vivo"));
+      ImGui::SameLine();
+      if (SegmentedButton(Tr("California Sunset", "Atardecer California"), false, vp_w)) {
+        apply_visual_preset(1);
       }
-    }
-
-    ImGui::Spacing();
-    ImGui::TextUnformatted(Tr("Anisotropic Texture Filtering (AF)",
-                              "Filtrado Anisótropo de texturas (AF)"));
-    int cur_aniso = std::clamp(int(REXCVAR_GET(thaw_native_aniso)), 1, 16);
-    const int aniso_vals[] = {1, 2, 4, 8, 16};
-    const char* aniso_labels[] = {"Off", "2x", "4x", "8x", "16x"};
-    const float aniso_w = (ImGui::GetContentRegionAvail().x - 40.0f) / 5.0f;
-    for (int i = 0; i < 5; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(aniso_labels[i], cur_aniso == aniso_vals[i], aniso_w)) {
-        REXCVAR_SET(thaw_native_aniso, aniso_vals[i]);
-        PushVisualSettings();
-        dirty_ = true;
-        ShowToast("Anisotropic Filtering " + std::to_string(aniso_vals[i]) +
-                  Tr("x applied live", "x aplicado en vivo"));
+      ImGui::SameLine();
+      if (SegmentedButton(Tr("Urban Night", "Noche Urbana"), false, vp_w)) {
+        apply_visual_preset(2);
       }
-    }
-
-    // 3. Shadows
-    SectionHeader(Tr("NATIVE SHADOWS (PASS 0x84)", "SOMBRAS NATIVAS (PASS 0x84)"),
-                  Tr("LIVE", "EN VIVO"));
-    float cur_shadow = std::clamp(float(REXCVAR_GET(thaw_native_shadow_scale)), 1.0f, 4.0f);
-    const float shadow_vals[] = {1.0f, 2.0f, 3.0f, 4.0f};
-    const char* shadow_labels[] = {
-        Tr("1x (Normal)", "1x (Normal)"),
-        Tr("2x (High)", "2x (Alta)"),
-        Tr("3x (Ultra)", "3x (Ultra)"),
-        Tr("4x (4K)", "4x (4K)"),
-    };
-    for (int i = 0; i < 4; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(shadow_labels[i], std::abs(cur_shadow - shadow_vals[i]) < 0.25f, btn_w)) {
-        REXCVAR_SET(thaw_native_shadow_scale, double(shadow_vals[i]));
-        PushVisualSettings();
-        dirty_ = true;
-        ShowToast(Tr("Shadow quality updated live", "Calidad de sombras actualizada en vivo"));
+      const float vp_w2 = (ImGui::GetContentRegionAvail().x - 10.0f) * 0.5f;
+      if (SegmentedButton(Tr("90s Skate Video", "Video Skate 90s"), false, vp_w2)) {
+        apply_visual_preset(3);
       }
+      ImGui::SameLine();
+      if (SegmentedButton(Tr("Jet Set / Comic", "Jet Set / Cómic"), false, vp_w2)) {
+        apply_visual_preset(4);
+      }
+
+      ImGui::Spacing();
+      SubLabel(Tr("Internal 3D Resolution (F8)", "Resolución Interna 3D (F8)"));
+      const float cur_scale = EffectiveResScale();
+      struct ResPreset {
+        const char* label;
+        float scale;
+      };
+      const ResPreset presets[] = {
+          {"720p (1x)", 1.0f},
+          {"1080p (1.5x)", 1.5f},
+          {"1440p (2x)", 2.0f},
+          {"4K (3x)", 3.0f},
+      };
+      for (int i = 0; i < 4; ++i) {
+        if (i > 0) ImGui::SameLine();
+        const bool sel = std::abs(cur_scale - presets[i].scale) < 0.15f;
+        if (SegmentedButton(presets[i].label, sel, btn_w)) {
+          ApplyResolutionPreset(presets[i].scale);
+        }
+      }
+
+      ImGui::Spacing();
+      SubLabel(Tr("Hardware MSAA Anti-Aliasing", "Anti-Aliasing MSAA por Hardware"));
+      int cur_msaa = std::clamp(int(REXCVAR_GET(thaw_native_msaa)), 1, 4);
+      const int msaa_vals[] = {1, 2, 4};
+      const char* msaa_labels[] = {
+          Tr("Off (1x)", "Desactivado (1x)"),
+          Tr("MSAA 2x (360)", "MSAA 2x (360)"),
+          Tr("MSAA 4x (High)", "MSAA 4x (Alto)"),
+      };
+      const float msaa_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
+      for (int i = 0; i < 3; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(msaa_labels[i], cur_msaa == msaa_vals[i], msaa_w)) {
+          REXCVAR_SET(thaw_native_msaa, msaa_vals[i]);
+          PushVisualSettings();
+          dirty_ = true;
+          ShowToast(msaa_vals[i] > 1
+                        ? "MSAA " + std::to_string(msaa_vals[i]) +
+                              Tr("x applied live", "x aplicado en vivo")
+                        : Tr("MSAA disabled live", "MSAA desactivado en vivo"));
+        }
+      }
+
+      ImGui::Spacing();
+      SubLabel(Tr("Anisotropic Texture Filtering (AF)",
+                  "Filtrado Anisótropo de Texturas (AF)"));
+      int cur_aniso = std::clamp(int(REXCVAR_GET(thaw_native_aniso)), 1, 16);
+      const int aniso_vals[] = {1, 2, 4, 8, 16};
+      const char* aniso_labels[] = {"Off", "2x", "4x", "8x", "16x"};
+      const float aniso_w = (ImGui::GetContentRegionAvail().x - 40.0f) / 5.0f;
+      for (int i = 0; i < 5; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(aniso_labels[i], cur_aniso == aniso_vals[i], aniso_w)) {
+          REXCVAR_SET(thaw_native_aniso, aniso_vals[i]);
+          PushVisualSettings();
+          dirty_ = true;
+          ShowToast("Anisotropic Filtering " + std::to_string(aniso_vals[i]) +
+                    Tr("x applied live", "x aplicado en vivo"));
+        }
+      }
+
+      ImGui::Spacing();
+      SubLabel(Tr("Native Shadow Map Quality", "Calidad de Sombras Nativas"));
+      float cur_shadow = std::clamp(float(REXCVAR_GET(thaw_native_shadow_scale)), 1.0f, 4.0f);
+      const float shadow_vals[] = {1.0f, 2.0f, 3.0f, 4.0f};
+      const char* shadow_labels[] = {
+          Tr("1x (Normal)", "1x (Normal)"),
+          Tr("2x (High)", "2x (Alta)"),
+          Tr("3x (Ultra)", "3x (Ultra)"),
+          Tr("4x (4K)", "4x (4K)"),
+      };
+      for (int i = 0; i < 4; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(shadow_labels[i], std::abs(cur_shadow - shadow_vals[i]) < 0.25f,
+                            btn_w)) {
+          REXCVAR_SET(thaw_native_shadow_scale, double(shadow_vals[i]));
+          PushVisualSettings();
+          dirty_ = true;
+          ShowToast(Tr("Shadow quality updated live", "Calidad de sombras actualizada en vivo"));
+        }
+      }
+
+      ImGui::Spacing();
+      SubLabel(Tr("Presentation Post-Filter", "Post-Filtro de Presentación"));
+      const std::string cur_effect = rex::cvar::GetFlagByName("present_effect");
+      const char* eff_vals[] = {"bilinear", "cas", "fsr"};
+      const char* eff_labels[] = {
+          Tr("Bilinear (Neutral)", "Bilinear (Neutro)"),
+          Tr("AMD CAS (Sharpening)", "AMD CAS (Nitidez)"),
+          "AMD FSR 1.0",
+      };
+      int eff_idx = 0;
+      if (cur_effect == "cas") eff_idx = 1;
+      else if (cur_effect == "fsr") eff_idx = 2;
+      const float eff_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
+      for (int i = 0; i < 3; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(eff_labels[i], eff_idx == i, eff_w)) {
+          rex::cvar::SetFlagByName("present_effect", eff_vals[i]);
+          dirty_ = true;
+          ShowToast(std::string(Tr("Output filter: ", "Filtro de salida: ")) + eff_labels[i]);
+        }
+      }
+      ImGui::Spacing();
     }
 
-    // 4. Camera: Live FOV & Ultrawide Hor+
-    SectionHeader(Tr("CAMERA: FOV & ULTRAWIDE", "CÁMARA: FOV Y ULTRAWIDE"),
-                  Tr("LIVE · HOR+", "EN VIVO · HOR+"));
-    float cur_fov = std::clamp(float(REXCVAR_GET(thaw_native_fov)), 45.0f, 110.0f);
-    ImGui::SetNextItemWidth(250.0f);
-    if (ImGui::SliderFloat(Tr("Field of View (FOV)##fov", "Campo de Visión (FOV)##fov"),
-                           &cur_fov, 45.0f, 110.0f, "%.0f°")) {
-      REXCVAR_SET(thaw_native_fov, double(cur_fov));
-      PushVisualSettings(false, last_window_aspect_);
-      dirty_ = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("60°##resetfov", ImVec2(48.0f, 0.0f))) {
-      REXCVAR_SET(thaw_native_fov, 60.0);
-      PushVisualSettings(false, last_window_aspect_);
-      dirty_ = true;
-      ShowToast(Tr("FOV reset to 60° (original)", "FOV restablecido a 60° (original)"));
-    }
-
-    const int cur_aspect_mode = std::clamp(int(REXCVAR_GET(thaw_native_aspect_mode)), 0, 4);
-    const char* aspect_labels[] = {"16:9", "Auto", "16:10", "21:9", "32:9"};
-    const float aw = (ImGui::GetContentRegionAvail().x - 32.0f) / 5.0f;
-    for (int i = 0; i < 5; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(aspect_labels[i], cur_aspect_mode == i, aw)) {
-        REXCVAR_SET(thaw_native_aspect_mode, i);
-        rex::cvar::SetFlagByName("present_letterbox", i == 0 ? "true" : "false");
+    // -------------------------------------------------------------------------
+    // GROUP 2: Camera, Ultrawide & Draw Distance
+    // -------------------------------------------------------------------------
+    if (CategoryGroup(Tr("CAMERA, ULTRAWIDE & DRAW DISTANCE##grp_cam",
+                         "CÁMARA, ULTRAWIDE Y DISTANCIA DE VISIÓN##grp_cam"),
+                      true)) {
+      float cur_fov = std::clamp(float(REXCVAR_GET(thaw_native_fov)), 45.0f, 110.0f);
+      ImGui::SetNextItemWidth(260.0f);
+      if (ImGui::SliderFloat(Tr("Field of View (FOV)##fov", "Campo de Visión (FOV)##fov"),
+                             &cur_fov, 45.0f, 110.0f, "%.0f°")) {
+        REXCVAR_SET(thaw_native_fov, double(cur_fov));
         PushVisualSettings(false, last_window_aspect_);
         dirty_ = true;
-        ShowToast(std::string(Tr("Aspect: ", "Aspecto: ")) + aspect_labels[i]);
       }
-    }
-    ImGui::TextDisabled("%s", Tr("Auto adapts 3D to the actual window size without stretching (Ultrawide Hor+).",
-                                 "Auto adapta el 3D al tamaño real de la ventana sin estirarlo (Ultrawide Hor+)."));
+      ImGui::SameLine();
+      if (ImGui::Button("60°##resetfov", ImVec2(52.0f, 0.0f))) {
+        REXCVAR_SET(thaw_native_fov, 60.0);
+        PushVisualSettings(false, last_window_aspect_);
+        dirty_ = true;
+        ShowToast(Tr("FOV reset to 60° (original)", "FOV restablecido a 60° (original)"));
+      }
 
-    // 4b. Live Object & NPC Draw Distance (CSuspendComponent + Model LOD)
-    SectionHeader(Tr("OBJECT & NPC DRAW DISTANCE", "DISTANCIA DE VISIÓN (NPCS Y OBJETOS)"),
-                  Tr("LIVE", "EN VIVO"));
-    const float cur_dd =
-        std::clamp(float(REXCVAR_GET(thaw_native_draw_distance)), 1.0f, 10.0f);
-    const float dd_vals[] = {1.0f, 2.0f, 3.0f, 5.0f, 10.0f};
-    const char* dd_labels[] = {"1x (360)", "2x", "3x", "5x", "Max (10x)"};
-    const float dd_w = (ImGui::GetContentRegionAvail().x - 32.0f) / 5.0f;
-    for (int i = 0; i < 5; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(dd_labels[i], std::abs(cur_dd - dd_vals[i]) < 0.25f, dd_w)) {
-        REXCVAR_SET(thaw_native_draw_distance, double(dd_vals[i]));
-        PushVisualSettings();
-        dirty_ = true;
-        ShowToast(std::string(Tr("Draw distance: ", "Distancia de visión: ")) + dd_labels[i]);
+      ImGui::Spacing();
+      SubLabel(Tr("Aspect Ratio (Ultrawide Hor+)", "Relación de Aspecto (Ultrawide Hor+)"));
+      const int cur_aspect_mode = std::clamp(int(REXCVAR_GET(thaw_native_aspect_mode)), 0, 4);
+      const char* aspect_labels[] = {"16:9", "Auto", "16:10", "21:9", "32:9"};
+      const float aw = (ImGui::GetContentRegionAvail().x - 40.0f) / 5.0f;
+      for (int i = 0; i < 5; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(aspect_labels[i], cur_aspect_mode == i, aw)) {
+          REXCVAR_SET(thaw_native_aspect_mode, i);
+          rex::cvar::SetFlagByName("present_letterbox", i == 0 ? "true" : "false");
+          PushVisualSettings(false, last_window_aspect_);
+          dirty_ = true;
+          ShowToast(std::string(Tr("Aspect: ", "Aspecto: ")) + aspect_labels[i]);
+        }
       }
-    }
-    ImGui::TextDisabled(
-        "%s",
-        Tr("Increases how far NPCs, pedestrians, and physics props stay visible without popping out.",
-           "Aumenta qué tan lejos se mantienen visibles NPCs, peatones y objetos empujables sin desaparecer."));
+      HintCaption(Tr("Auto adapts 3D to the window size without stretching.",
+                     "Auto adapta el 3D al tamaño de ventana sin estirarlo."));
 
-    // 5. Native Compute SSAO (Ambient Occlusion)
-    SectionHeader(Tr("CEL-SHADING / COMIC MODE", "MODO CEL-SHADING / CÓMIC"),
-                  Tr("LIVE · JET SET / BORDERLANDS", "EN VIVO · JET SET / BORDERLANDS"));
-    bool cel_on = REXCVAR_GET(thaw_native_cel);
-    if (ImGui::Checkbox(Tr("Enable Cel-Shading & Ink Outlines",
-                           "Activar Cel-Shading y Contornos de Tinta"),
-                        &cel_on)) {
-      REXCVAR_SET(thaw_native_cel, cel_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(cel_on ? Tr("Cel-Shading enabled", "Cel-Shading activado")
-                       : Tr("Cel-Shading disabled", "Cel-Shading desactivado"));
-    }
-    if (cel_on) {
-      float outline = std::clamp(float(REXCVAR_GET(thaw_native_cel_outline)), 0.0f, 1.5f);
-      float thick = std::clamp(float(REXCVAR_GET(thaw_native_cel_thickness)), 0.5f, 2.5f);
-      int bands = std::clamp(int(std::lround(REXCVAR_GET(thaw_native_cel_bands))), 0, 8);
-      float boost = std::clamp(float(REXCVAR_GET(thaw_native_cel_boost)), 0.0f, 1.0f);
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Ink Strength##cel", "Intensidad de Tinta##cel"),
-                             &outline, 0.0f, 1.5f, "%.2f")) {
-        REXCVAR_SET(thaw_native_cel_outline, double(outline));
-        PushVisualSettings();
-        dirty_ = true;
+      ImGui::Spacing();
+      SubLabel(Tr("Object & NPC Draw Distance", "Distancia de Visión (NPCs y Objetos)"));
+      const float cur_dd =
+          std::clamp(float(REXCVAR_GET(thaw_native_draw_distance)), 1.0f, 10.0f);
+      const float dd_vals[] = {1.0f, 2.0f, 3.0f, 5.0f, 10.0f};
+      const char* dd_labels[] = {"1x (360)", "2x", "3x", "5x", "Max (10x)"};
+      const float dd_w = (ImGui::GetContentRegionAvail().x - 40.0f) / 5.0f;
+      for (int i = 0; i < 5; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(dd_labels[i], std::abs(cur_dd - dd_vals[i]) < 0.25f, dd_w)) {
+          REXCVAR_SET(thaw_native_draw_distance, double(dd_vals[i]));
+          PushVisualSettings();
+          dirty_ = true;
+          ShowToast(std::string(Tr("Draw distance: ", "Distancia de visión: ")) + dd_labels[i]);
+        }
       }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Outline Thickness##cel", "Grosor de Contorno##cel"),
-                             &thick, 0.5f, 2.5f, "%.2f")) {
-        REXCVAR_SET(thaw_native_cel_thickness, double(thick));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderInt(Tr("Shading Bands (0=Outlines Only)##cel",
-                              "Bandas de Sombra (0=Solo Contornos)##cel"),
-                           &bands, 0, 8)) {
-        REXCVAR_SET(thaw_native_cel_bands, double(bands));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Comic Color Punch##cel", "Viveza de Color Cómic##cel"),
-                             &boost, 0.0f, 1.0f, "%.2f")) {
-        REXCVAR_SET(thaw_native_cel_boost, double(boost));
-        PushVisualSettings();
-        dirty_ = true;
-      }
+      HintCaption(Tr("Keeps distant NPCs, pedestrians, and physics props visible.",
+                     "Mantiene visibles a mayor distancia NPCs, peatones y objetos."));
+      ImGui::Spacing();
     }
 
-    // Volumetric Sun Shafts (God Rays)
-    SectionHeader(Tr("VOLUMETRIC SUN SHAFTS (GOD RAYS)", "RAYOS DE SOL VOLUMÉTRICOS (GOD RAYS)"),
-                  Tr("LIVE · DEPTH", "EN VIVO · DEPTH"));
-    bool gr_on = REXCVAR_GET(thaw_native_godrays);
-    if (ImGui::Checkbox(Tr("Enable Volumetric God Rays", "Activar Rayos de Sol Volumétricos"),
-                        &gr_on)) {
-      REXCVAR_SET(thaw_native_godrays, gr_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(gr_on ? Tr("God Rays enabled", "God Rays activados")
-                      : Tr("God Rays disabled", "God Rays desactivados"));
-    }
-    if (gr_on) {
-      float gr_int = std::clamp(float(REXCVAR_GET(thaw_native_godrays_intensity)), 0.0f, 1.5f);
-      float gr_dec = std::clamp(float(REXCVAR_GET(thaw_native_godrays_decay)), 0.85f, 0.99f);
-      float gr_sx = std::clamp(float(REXCVAR_GET(thaw_native_godrays_sun_x)), 0.0f, 1.0f);
-      float gr_sy = std::clamp(float(REXCVAR_GET(thaw_native_godrays_sun_y)), 0.0f, 0.6f);
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Intensity##gr", "Intensidad##gr"), &gr_int, 0.0f, 1.5f, "%.2f")) {
-        REXCVAR_SET(thaw_native_godrays_intensity, double(gr_int));
+    // -------------------------------------------------------------------------
+    // GROUP 3: Lighting & Atmosphere (GTAO, Contact Shadows, Bloom, God Rays, Haze)
+    // -------------------------------------------------------------------------
+    if (CategoryGroup(Tr("LIGHTING & ATMOSPHERE (GTAO, BLOOM, FOG, RAYS)##grp_atmo",
+                         "ILUMINACIÓN Y ATMÓSFERA (GTAO, BLOOM, NIEBLA, RAYOS)##grp_atmo"),
+                      false)) {
+      // GTAO & Contact Shadows
+      SubLabel(Tr("Ambient Occlusion (GTAO) & Contact Shadows",
+                  "Oclusión Ambiental (GTAO) y Sombras de Contacto"));
+      bool ssao_on = REXCVAR_GET(thaw_native_ssao);
+      if (ImGui::Checkbox(Tr("Enable GTAO (corner & depth shading)",
+                             "Activar GTAO (profundidad en esquinas y paredes)"),
+                          &ssao_on)) {
+        REXCVAR_SET(thaw_native_ssao, ssao_on);
         PushVisualSettings();
         dirty_ = true;
+        ShowToast(ssao_on ? Tr("GTAO enabled", "GTAO activado")
+                          : Tr("GTAO disabled", "GTAO desactivado"));
       }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Beam Length##gr", "Largo de Haces##gr"), &gr_dec, 0.85f, 0.99f,
-                             "%.2f")) {
-        REXCVAR_SET(thaw_native_godrays_decay, double(gr_dec));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Sun X##gr", "Sol Horizontal##gr"), &gr_sx, 0.0f, 1.0f, "%.2f")) {
-        REXCVAR_SET(thaw_native_godrays_sun_x, double(gr_sx));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Sun Y##gr", "Sol Vertical##gr"), &gr_sy, 0.0f, 0.6f, "%.2f")) {
-        REXCVAR_SET(thaw_native_godrays_sun_y, double(gr_sy));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-    }
-
-    // Cinematic Bokeh Depth of Field (DoF)
-    SectionHeader(Tr("CINEMATIC DEPTH OF FIELD (BOKEH)", "PROFUNDIDAD DE CAMPO (BOKEH)"),
-                  Tr("LIVE · DEPTH", "EN VIVO · DEPTH"));
-    bool dof_on = REXCVAR_GET(thaw_native_dof);
-    if (ImGui::Checkbox(Tr("Enable Bokeh Depth of Field", "Activar Profundidad de Campo (Bokeh)"),
-                        &dof_on)) {
-      REXCVAR_SET(thaw_native_dof, dof_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(dof_on ? Tr("Depth of Field enabled", "Depth of Field activado")
-                       : Tr("Depth of Field disabled", "Depth of Field desactivado"));
-    }
-    if (dof_on) {
-      float dof_str = std::clamp(float(REXCVAR_GET(thaw_native_dof_strength)), 0.0f, 2.0f);
-      float dof_foc = std::clamp(float(REXCVAR_GET(thaw_native_dof_focus)), 1.5f, 60.0f);
-      float dof_rng = std::clamp(float(REXCVAR_GET(thaw_native_dof_range)), 1.0f, 25.0f);
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Bokeh Blur##dof", "Desenfoque Bokeh##dof"), &dof_str, 0.0f, 2.0f,
-                             "%.2f")) {
-        REXCVAR_SET(thaw_native_dof_strength, double(dof_str));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Focus Distance (m)##dof", "Distancia de Enfoque (m)##dof"),
-                             &dof_foc, 1.5f, 60.0f, "%.1f m")) {
-        REXCVAR_SET(thaw_native_dof_focus, double(dof_foc));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Sharp Zone (m)##dof", "Zona Nítida (m)##dof"), &dof_rng, 1.0f,
-                             25.0f, "%.1f m")) {
-        REXCVAR_SET(thaw_native_dof_range, double(dof_rng));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-    }
-
-    // Atmospheric Distance Haze / Golden Hour Fog
-    SectionHeader(Tr("ATMOSPHERIC HAZE (GOLDEN HOUR)", "NIEBLA ATMOSFÉRICA (GOLDEN HOUR)"),
-                  Tr("LIVE · ZERO FPS COST", "EN VIVO · SIN COSTO FPS"));
-    bool fog_on = REXCVAR_GET(thaw_native_fog);
-    if (ImGui::Checkbox(Tr("Enable Atmospheric Distance Haze",
-                           "Activar Niebla Atmosférica de Distancia"),
-                        &fog_on)) {
-      REXCVAR_SET(thaw_native_fog, fog_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(fog_on ? Tr("Atmospheric Haze enabled", "Niebla Atmosférica activada")
-                       : Tr("Atmospheric Haze disabled", "Niebla Atmosférica desactivada"));
-    }
-    if (fog_on) {
-      const int cur_preset = std::clamp(int(REXCVAR_GET(thaw_native_fog_preset)), 0, 2);
-      const char* preset_names[3] = {
-          Tr("LA Golden Hour", "Atardecer LA"),
-          Tr("Coastal Mist", "Brisa Costera"),
-          Tr("Sunset Dusk", "Crepúsculo"),
-      };
-      for (int p = 0; p < 3; ++p) {
-        if (p > 0) ImGui::SameLine();
-        if (SegmentedButton(preset_names[p], cur_preset == p, 128.0f)) {
-          REXCVAR_SET(thaw_native_fog_preset, p);
+      if (ssao_on) {
+        float ssao_int =
+            std::clamp(float(REXCVAR_GET(thaw_native_ssao_intensity)), 0.0f, 1.5f);
+        float ssao_rad =
+            std::clamp(float(REXCVAR_GET(thaw_native_ssao_radius)), 0.4f, 2.5f);
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("GTAO Intensity##ssao", "Intensidad GTAO##ssao"), &ssao_int, 0.0f,
+                               1.5f, "%.2f")) {
+          REXCVAR_SET(thaw_native_ssao_intensity, double(ssao_int));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("GTAO Radius##ssao", "Radio GTAO##ssao"), &ssao_rad, 0.4f, 2.5f,
+                               "%.2f")) {
+          REXCVAR_SET(thaw_native_ssao_radius, double(ssao_rad));
           PushVisualSettings();
           dirty_ = true;
         }
       }
-      float fog_den = std::clamp(float(REXCVAR_GET(thaw_native_fog_density)), 0.0f, 1.5f);
-      float fog_st = std::clamp(float(REXCVAR_GET(thaw_native_fog_start)), 5.0f, 80.0f);
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Haze Density##fog", "Densidad##fog"), &fog_den, 0.0f, 1.5f,
-                             "%.2f")) {
-        REXCVAR_SET(thaw_native_fog_density, double(fog_den));
+      bool cs_on = REXCVAR_GET(thaw_native_contact_shadows);
+      if (ImGui::Checkbox(Tr("Enable Contact Shadows (skater, wheels & rails)",
+                             "Activar Sombras de Contacto (skater, ruedas y barandas)"),
+                          &cs_on)) {
+        REXCVAR_SET(thaw_native_contact_shadows, cs_on);
         PushVisualSettings();
         dirty_ = true;
+        ShowToast(cs_on ? Tr("Contact Shadows enabled", "Sombras de Contacto activadas")
+                        : Tr("Contact Shadows disabled", "Sombras de Contacto desactivadas"));
       }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Start Distance (m)##fog", "Distancia Inicial (m)##fog"),
-                             &fog_st, 5.0f, 80.0f, "%.1f m")) {
-        REXCVAR_SET(thaw_native_fog_start, double(fog_st));
+      if (cs_on) {
+        float cs_int =
+            std::clamp(float(REXCVAR_GET(thaw_native_contact_shadows_intensity)), 0.0f, 1.0f);
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Contact Shadow Strength##cs", "Fuerza Sombra Contacto##cs"),
+                               &cs_int, 0.0f, 1.0f, "%.2f")) {
+          REXCVAR_SET(thaw_native_contact_shadows_intensity, double(cs_int));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      // Native Vulkan Bloom
+      SubLabel(Tr("Native Vulkan Bloom", "Bloom Nativo Vulkan"));
+      bool bloom_on = REXCVAR_GET(thaw_native_bloom);
+      if (ImGui::Checkbox(Tr("Enable native Bloom (Compute Shader)",
+                             "Activar Bloom nativo (Compute Shader)"),
+                          &bloom_on)) {
+        REXCVAR_SET(thaw_native_bloom, bloom_on);
         PushVisualSettings();
         dirty_ = true;
+        ShowToast(bloom_on ? Tr("Native Bloom enabled", "Bloom nativo activado")
+                           : Tr("Native Bloom disabled", "Bloom nativo desactivado"));
       }
+      if (bloom_on) {
+        float intensity =
+            std::clamp(float(REXCVAR_GET(thaw_native_bloom_intensity)), 0.0f, 1.5f);
+        float threshold =
+            std::clamp(float(REXCVAR_GET(thaw_native_bloom_threshold)), 0.2f, 1.5f);
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Intensity##bloom", "Intensidad##bloom"), &intensity, 0.0f, 1.2f,
+                               "%.2f")) {
+          REXCVAR_SET(thaw_native_bloom_intensity, double(intensity));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Brightness threshold##bloom", "Umbral de brillo##bloom"),
+                               &threshold, 0.3f, 1.4f, "%.2f")) {
+          REXCVAR_SET(thaw_native_bloom_threshold, double(threshold));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      // Volumetric Sun Shafts (God Rays)
+      SubLabel(Tr("Volumetric Sun Shafts (God Rays)", "Rayos de Sol Volumétricos (God Rays)"));
+      bool gr_on = REXCVAR_GET(thaw_native_godrays);
+      if (ImGui::Checkbox(Tr("Enable Volumetric God Rays", "Activar Rayos de Sol Volumétricos"),
+                          &gr_on)) {
+        REXCVAR_SET(thaw_native_godrays, gr_on);
+        PushVisualSettings();
+        dirty_ = true;
+        ShowToast(gr_on ? Tr("God Rays enabled", "God Rays activados")
+                        : Tr("God Rays disabled", "God Rays desactivados"));
+      }
+      if (gr_on) {
+        float gr_int = std::clamp(float(REXCVAR_GET(thaw_native_godrays_intensity)), 0.0f, 1.5f);
+        float gr_dec = std::clamp(float(REXCVAR_GET(thaw_native_godrays_decay)), 0.85f, 0.99f);
+        float gr_sx = std::clamp(float(REXCVAR_GET(thaw_native_godrays_sun_x)), 0.0f, 1.0f);
+        float gr_sy = std::clamp(float(REXCVAR_GET(thaw_native_godrays_sun_y)), 0.0f, 0.6f);
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Intensity##gr", "Intensidad##gr"), &gr_int, 0.0f, 1.5f,
+                               "%.2f")) {
+          REXCVAR_SET(thaw_native_godrays_intensity, double(gr_int));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Beam Length##gr", "Largo de Haces##gr"), &gr_dec, 0.85f, 0.99f,
+                               "%.2f")) {
+          REXCVAR_SET(thaw_native_godrays_decay, double(gr_dec));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Sun X##gr", "Sol Horizontal##gr"), &gr_sx, 0.0f, 1.0f, "%.2f")) {
+          REXCVAR_SET(thaw_native_godrays_sun_x, double(gr_sx));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Sun Y##gr", "Sol Vertical##gr"), &gr_sy, 0.0f, 0.6f, "%.2f")) {
+          REXCVAR_SET(thaw_native_godrays_sun_y, double(gr_sy));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      // Atmospheric Distance Haze
+      SubLabel(Tr("Atmospheric Distance Haze (Golden Hour)",
+                  "Niebla Atmosférica de Distancia (Golden Hour)"));
+      bool fog_on = REXCVAR_GET(thaw_native_fog);
+      if (ImGui::Checkbox(Tr("Enable Atmospheric Distance Haze",
+                             "Activar Niebla Atmosférica de Distancia"),
+                          &fog_on)) {
+        REXCVAR_SET(thaw_native_fog, fog_on);
+        PushVisualSettings();
+        dirty_ = true;
+        ShowToast(fog_on ? Tr("Atmospheric Haze enabled", "Niebla Atmosférica activada")
+                         : Tr("Atmospheric Haze disabled", "Niebla Atmosférica desactivada"));
+      }
+      if (fog_on) {
+        const int cur_preset = std::clamp(int(REXCVAR_GET(thaw_native_fog_preset)), 0, 2);
+        const char* preset_names[3] = {
+            Tr("LA Golden Hour", "Atardecer LA"),
+            Tr("Coastal Mist", "Brisa Costera"),
+            Tr("Sunset Dusk", "Crepúsculo"),
+        };
+        const float fog_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
+        for (int p = 0; p < 3; ++p) {
+          if (p > 0) ImGui::SameLine();
+          if (SegmentedButton(preset_names[p], cur_preset == p, fog_w)) {
+            REXCVAR_SET(thaw_native_fog_preset, p);
+            PushVisualSettings();
+            dirty_ = true;
+          }
+        }
+        float fog_den = std::clamp(float(REXCVAR_GET(thaw_native_fog_density)), 0.0f, 1.5f);
+        float fog_st = std::clamp(float(REXCVAR_GET(thaw_native_fog_start)), 5.0f, 80.0f);
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Haze Density##fog", "Densidad##fog"), &fog_den, 0.0f, 1.5f,
+                               "%.2f")) {
+          REXCVAR_SET(thaw_native_fog_density, double(fog_den));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Start Distance (m)##fog", "Distancia Inicial (m)##fog"),
+                               &fog_st, 5.0f, 80.0f, "%.1f m")) {
+          REXCVAR_SET(thaw_native_fog_start, double(fog_st));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+      }
+      ImGui::Spacing();
     }
 
-    // 5. Native Compute GTAO + Screen-Space Contact Shadows
-    SectionHeader(Tr("AMBIENT OCCLUSION (GTAO) & CONTACT SHADOWS",
-                     "OCLUSIÓN AMBIENTAL (GTAO) Y SOMBRAS DE CONTACTO"),
-                  Tr("LIVE · COMPUTE", "EN VIVO · COMPUTE"));
-    bool ssao_on = REXCVAR_GET(thaw_native_ssao);
-    if (ImGui::Checkbox(Tr("Enable GTAO (corner & depth shading)",
-                           "Activar GTAO (profundidad en esquinas y paredes)"),
-                        &ssao_on)) {
-      REXCVAR_SET(thaw_native_ssao, ssao_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(ssao_on ? Tr("GTAO enabled", "GTAO activado")
-                        : Tr("GTAO disabled", "GTAO desactivado"));
-    }
-    if (ssao_on) {
-      float ssao_int =
-          std::clamp(float(REXCVAR_GET(thaw_native_ssao_intensity)), 0.0f, 1.5f);
-      float ssao_rad =
-          std::clamp(float(REXCVAR_GET(thaw_native_ssao_radius)), 0.4f, 2.5f);
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("GTAO Intensity##ssao", "Intensidad GTAO##ssao"), &ssao_int, 0.0f,
-                             1.5f, "%.2f")) {
-        REXCVAR_SET(thaw_native_ssao_intensity, double(ssao_int));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("GTAO Radius##ssao", "Radio GTAO##ssao"), &ssao_rad, 0.4f, 2.5f,
-                             "%.2f")) {
-        REXCVAR_SET(thaw_native_ssao_radius, double(ssao_rad));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-    }
-    bool cs_on = REXCVAR_GET(thaw_native_contact_shadows);
-    if (ImGui::Checkbox(Tr("Enable Contact Shadows (skater, wheels & rails)",
-                           "Activar Sombras de Contacto (skater, ruedas y barandas)"),
-                        &cs_on)) {
-      REXCVAR_SET(thaw_native_contact_shadows, cs_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(cs_on ? Tr("Contact Shadows enabled", "Sombras de Contacto activadas")
-                      : Tr("Contact Shadows disabled", "Sombras de Contacto desactivadas"));
-    }
-    if (cs_on) {
-      float cs_int =
-          std::clamp(float(REXCVAR_GET(thaw_native_contact_shadows_intensity)), 0.0f, 1.0f);
-      ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Contact Shadow Strength##cs", "Fuerza Sombra Contacto##cs"),
-                             &cs_int, 0.0f, 1.0f, "%.2f")) {
-        REXCVAR_SET(thaw_native_contact_shadows_intensity, double(cs_int));
-        PushVisualSettings();
-        dirty_ = true;
-      }
-    }
+    // -------------------------------------------------------------------------
+    // GROUP 4: Color Grading, Depth of Field & Cel-Shading
+    // -------------------------------------------------------------------------
+    if (CategoryGroup(Tr("COLOR GRADING, DOF & CEL-SHADING##grp_color",
+                         "COLOR, DEPTH OF FIELD Y CEL-SHADING##grp_color"),
+                      false)) {
+      SubLabel(Tr("Color Grading & Filmic Tone", "Gradación de Color y Tono Fílmico"));
+      float cur_exp = std::clamp(float(REXCVAR_GET(thaw_native_exposure)), 0.5f, 1.6f);
+      float cur_con = std::clamp(float(REXCVAR_GET(thaw_native_contrast)), 0.6f, 1.5f);
+      float cur_sat = std::clamp(float(REXCVAR_GET(thaw_native_saturation)), 0.0f, 1.8f);
+      float cur_vig = std::clamp(float(REXCVAR_GET(thaw_native_vignette)), 0.0f, 0.8f);
 
-    // 5. Native Compute Bloom
-    SectionHeader(Tr("NATIVE VULKAN BLOOM", "BLOOM NATIVO VULKAN"), Tr("LIVE", "EN VIVO"));
-    bool bloom_on = REXCVAR_GET(thaw_native_bloom);
-    if (ImGui::Checkbox(Tr("Enable native Bloom (Compute Shader)",
-                           "Activar Bloom nativo (Compute Shader)"),
-                        &bloom_on)) {
-      REXCVAR_SET(thaw_native_bloom, bloom_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(bloom_on ? Tr("Native Bloom enabled", "Bloom nativo activado")
-                         : Tr("Native Bloom disabled", "Bloom nativo desactivado"));
-    }
-    if (bloom_on) {
-      float intensity =
-          std::clamp(float(REXCVAR_GET(thaw_native_bloom_intensity)), 0.0f, 1.5f);
-      float threshold =
-          std::clamp(float(REXCVAR_GET(thaw_native_bloom_threshold)), 0.2f, 1.5f);
+      struct ColorPreset {
+        const char* label;
+        float exp, con, sat, vig, bloom_int;
+      };
+      const ColorPreset color_presets[] = {
+          {Tr("Original 360", "Original 360"), 1.00f, 1.00f, 1.00f, 0.00f, 0.30f},
+          {Tr("Modern / Vibrant", "Moderno / Vibrante"), 1.04f, 1.08f, 1.18f, 0.14f, 0.35f},
+          {Tr("Cinematic", "Cinematográfico"), 0.98f, 1.16f, 1.08f, 0.34f, 0.45f},
+      };
+      const float cp_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
+      for (int i = 0; i < 3; ++i) {
+        if (i > 0) ImGui::SameLine();
+        const auto& p = color_presets[i];
+        const bool sel = std::abs(cur_exp - p.exp) < 0.02f && std::abs(cur_con - p.con) < 0.02f &&
+                         std::abs(cur_sat - p.sat) < 0.02f && std::abs(cur_vig - p.vig) < 0.02f;
+        if (SegmentedButton(p.label, sel, cp_w)) {
+          REXCVAR_SET(thaw_native_exposure, double(p.exp));
+          REXCVAR_SET(thaw_native_contrast, double(p.con));
+          REXCVAR_SET(thaw_native_saturation, double(p.sat));
+          REXCVAR_SET(thaw_native_vignette, double(p.vig));
+          REXCVAR_SET(thaw_native_bloom, true);
+          REXCVAR_SET(thaw_native_bloom_intensity, double(p.bloom_int));
+          PushVisualSettings();
+          dirty_ = true;
+          ShowToast(std::string(Tr("Color profile: ", "Perfil de color: ")) + p.label);
+        }
+      }
+      ImGui::Spacing();
       ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Intensity##bloom", "Intensidad##bloom"), &intensity, 0.0f, 1.2f,
-                             "%.2f")) {
-        REXCVAR_SET(thaw_native_bloom_intensity, double(intensity));
+      if (ImGui::SliderFloat(Tr("Exposure / Brightness##cg", "Exposición / Brillo##cg"), &cur_exp,
+                             0.60f, 1.50f, "%.2f")) {
+        REXCVAR_SET(thaw_native_exposure, double(cur_exp));
         PushVisualSettings();
         dirty_ = true;
       }
       ImGui::SetNextItemWidth(280.0f);
-      if (ImGui::SliderFloat(Tr("Brightness threshold##bloom", "Umbral de brillo##bloom"),
-                             &threshold, 0.3f, 1.4f, "%.2f")) {
-        REXCVAR_SET(thaw_native_bloom_threshold, double(threshold));
+      if (ImGui::SliderFloat(Tr("Contrast##cg", "Contraste##cg"), &cur_con, 0.70f, 1.45f, "%.2f")) {
+        REXCVAR_SET(thaw_native_contrast, double(cur_con));
         PushVisualSettings();
         dirty_ = true;
       }
-    }
-
-    // 5. Native Color Grading (0 extra GPU cost inside composite compute pass)
-    SectionHeader(Tr("COLOR & POST-PROCESSING", "COLOR Y POST-PROCESO"),
-                  Tr("LIVE · 0 EXTRA FPS", "EN VIVO · 0 FPS EXTRA"));
-    float cur_exp = std::clamp(float(REXCVAR_GET(thaw_native_exposure)), 0.5f, 1.6f);
-    float cur_con = std::clamp(float(REXCVAR_GET(thaw_native_contrast)), 0.6f, 1.5f);
-    float cur_sat = std::clamp(float(REXCVAR_GET(thaw_native_saturation)), 0.0f, 1.8f);
-    float cur_vig = std::clamp(float(REXCVAR_GET(thaw_native_vignette)), 0.0f, 0.8f);
-
-    struct ColorPreset {
-      const char* label;
-      float exp, con, sat, vig, bloom_int;
-    };
-    const ColorPreset color_presets[] = {
-        {Tr("Original 360", "Original 360"), 1.00f, 1.00f, 1.00f, 0.00f, 0.30f},
-        {Tr("Modern / Vibrant", "Moderno / Vibrante"), 1.04f, 1.08f, 1.18f, 0.14f, 0.35f},
-        {Tr("Cinematic", "Cinematográfico"), 0.98f, 1.16f, 1.08f, 0.34f, 0.45f},
-    };
-    const float cp_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
-    for (int i = 0; i < 3; ++i) {
-      if (i > 0) ImGui::SameLine();
-      const auto& p = color_presets[i];
-      const bool sel = std::abs(cur_exp - p.exp) < 0.02f && std::abs(cur_con - p.con) < 0.02f &&
-                       std::abs(cur_sat - p.sat) < 0.02f && std::abs(cur_vig - p.vig) < 0.02f;
-      if (SegmentedButton(p.label, sel, cp_w)) {
-        REXCVAR_SET(thaw_native_exposure, double(p.exp));
-        REXCVAR_SET(thaw_native_contrast, double(p.con));
-        REXCVAR_SET(thaw_native_saturation, double(p.sat));
-        REXCVAR_SET(thaw_native_vignette, double(p.vig));
-        REXCVAR_SET(thaw_native_bloom, true);
-        REXCVAR_SET(thaw_native_bloom_intensity, double(p.bloom_int));
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Saturation / Vibrance##cg", "Saturación / Vibrance##cg"), &cur_sat,
+                             0.00f, 1.60f, "%.2f")) {
+        REXCVAR_SET(thaw_native_saturation, double(cur_sat));
         PushVisualSettings();
         dirty_ = true;
-        ShowToast(std::string(Tr("Color profile: ", "Perfil de color: ")) + p.label);
       }
-    }
-    ImGui::Spacing();
-    ImGui::SetNextItemWidth(280.0f);
-    if (ImGui::SliderFloat(Tr("Exposure / Brightness##cg", "Exposición / Brillo##cg"), &cur_exp,
-                           0.60f, 1.50f, "%.2f")) {
-      REXCVAR_SET(thaw_native_exposure, double(cur_exp));
-      PushVisualSettings();
-      dirty_ = true;
-    }
-    ImGui::SetNextItemWidth(280.0f);
-    if (ImGui::SliderFloat(Tr("Contrast##cg", "Contraste##cg"), &cur_con, 0.70f, 1.45f, "%.2f")) {
-      REXCVAR_SET(thaw_native_contrast, double(cur_con));
-      PushVisualSettings();
-      dirty_ = true;
-    }
-    ImGui::SetNextItemWidth(280.0f);
-    if (ImGui::SliderFloat(Tr("Saturation / Vibrance##cg", "Saturación / Vibrance##cg"), &cur_sat,
-                           0.00f, 1.60f, "%.2f")) {
-      REXCVAR_SET(thaw_native_saturation, double(cur_sat));
-      PushVisualSettings();
-      dirty_ = true;
-    }
-    ImGui::SetNextItemWidth(280.0f);
-    if (ImGui::SliderFloat(Tr("Vignette##cg", "Viñeta##cg"), &cur_vig, 0.00f, 0.70f, "%.2f")) {
-      REXCVAR_SET(thaw_native_vignette, double(cur_vig));
-      PushVisualSettings();
-      dirty_ = true;
-    }
-
-    bool aces_on = REXCVAR_GET(thaw_native_aces);
-    if (ImGui::Checkbox(Tr("ACES Filmic Tonemapping (cinematic dynamic range)",
-                           "Tonemapping ACES Filmic (rango dinámico cinematográfico)"),
-                        &aces_on)) {
-      REXCVAR_SET(thaw_native_aces, aces_on);
-      PushVisualSettings();
-      dirty_ = true;
-      ShowToast(aces_on ? Tr("ACES Tonemapping enabled", "ACES Tonemapping activado")
-                        : Tr("ACES Tonemapping disabled", "ACES Tonemapping desactivado"));
-    }
-    float cur_temp = std::clamp(float(REXCVAR_GET(thaw_native_color_temp)), -1.0f, 1.0f);
-    float cur_grain = std::clamp(float(REXCVAR_GET(thaw_native_film_grain)), 0.0f, 0.5f);
-    float cur_ca = std::clamp(float(REXCVAR_GET(thaw_native_chromatic_aberration)), 0.0f, 1.0f);
-    ImGui::SetNextItemWidth(280.0f);
-    if (ImGui::SliderFloat(Tr("Temperature (Cool <-> Warm)##cg",
-                              "Temperatura (Frío <-> Cálido)##cg"),
-                           &cur_temp, -1.00f, 1.00f, "%+.2f")) {
-      REXCVAR_SET(thaw_native_color_temp, double(cur_temp));
-      PushVisualSettings();
-      dirty_ = true;
-    }
-    ImGui::SetNextItemWidth(280.0f);
-    if (ImGui::SliderFloat(Tr("Film Grain##cg", "Grano de Película (Film Grain)##cg"),
-                           &cur_grain, 0.00f, 0.50f, "%.2f")) {
-      REXCVAR_SET(thaw_native_film_grain, double(cur_grain));
-      PushVisualSettings();
-      dirty_ = true;
-    }
-    ImGui::SetNextItemWidth(280.0f);
-    if (ImGui::SliderFloat(Tr("Chromatic Aberration##cg", "Aberración Cromática##cg"),
-                           &cur_ca, 0.00f, 1.00f, "%.2f")) {
-      REXCVAR_SET(thaw_native_chromatic_aberration, double(cur_ca));
-      PushVisualSettings();
-      dirty_ = true;
-    }
-
-    // 6. Presentation Upscaling / Sharpening
-    SectionHeader(Tr("PRESENTATION POST-FILTER", "POST-FILTRO DE PRESENTACIÓN"),
-                  Tr("LIVE", "EN VIVO"));
-    const std::string cur_effect = rex::cvar::GetFlagByName("present_effect");
-    const char* eff_vals[] = {"bilinear", "cas", "fsr"};
-    const char* eff_labels[] = {
-        Tr("Bilinear (Neutral)", "Bilinear (Neutro)"),
-        Tr("AMD CAS (Sharpening)", "AMD CAS (Nitidez)"),
-        "AMD FSR 1.0",
-    };
-    int eff_idx = 0;
-    if (cur_effect == "cas") eff_idx = 1;
-    else if (cur_effect == "fsr") eff_idx = 2;
-    const float eff_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
-    for (int i = 0; i < 3; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(eff_labels[i], eff_idx == i, eff_w)) {
-        rex::cvar::SetFlagByName("present_effect", eff_vals[i]);
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Vignette##cg", "Viñeta##cg"), &cur_vig, 0.00f, 0.70f, "%.2f")) {
+        REXCVAR_SET(thaw_native_vignette, double(cur_vig));
+        PushVisualSettings();
         dirty_ = true;
-        ShowToast(std::string(Tr("Output filter: ", "Filtro de salida: ")) + eff_labels[i]);
       }
+
+      bool aces_on = REXCVAR_GET(thaw_native_aces);
+      if (ImGui::Checkbox(Tr("ACES Filmic Tonemapping (cinematic dynamic range)",
+                             "Tonemapping ACES Filmic (rango dinámico cinematográfico)"),
+                          &aces_on)) {
+        REXCVAR_SET(thaw_native_aces, aces_on);
+        PushVisualSettings();
+        dirty_ = true;
+        ShowToast(aces_on ? Tr("ACES Tonemapping enabled", "ACES Tonemapping activado")
+                          : Tr("ACES Tonemapping disabled", "ACES Tonemapping desactivado"));
+      }
+      float cur_temp = std::clamp(float(REXCVAR_GET(thaw_native_color_temp)), -1.0f, 1.0f);
+      float cur_grain = std::clamp(float(REXCVAR_GET(thaw_native_film_grain)), 0.0f, 0.5f);
+      float cur_ca = std::clamp(float(REXCVAR_GET(thaw_native_chromatic_aberration)), 0.0f, 1.0f);
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Temperature (Cool <-> Warm)##cg",
+                                "Temperatura (Frío <-> Cálido)##cg"),
+                             &cur_temp, -1.00f, 1.00f, "%+.2f")) {
+        REXCVAR_SET(thaw_native_color_temp, double(cur_temp));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Film Grain##cg", "Grano de Película (Film Grain)##cg"),
+                             &cur_grain, 0.00f, 0.50f, "%.2f")) {
+        REXCVAR_SET(thaw_native_film_grain, double(cur_grain));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+      ImGui::SetNextItemWidth(280.0f);
+      if (ImGui::SliderFloat(Tr("Chromatic Aberration##cg", "Aberración Cromática##cg"),
+                             &cur_ca, 0.00f, 1.00f, "%.2f")) {
+        REXCVAR_SET(thaw_native_chromatic_aberration, double(cur_ca));
+        PushVisualSettings();
+        dirty_ = true;
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      // Cinematic Bokeh Depth of Field (DoF)
+      SubLabel(Tr("Cinematic Depth of Field (Bokeh)", "Profundidad de Campo (Bokeh)"));
+      bool dof_on = REXCVAR_GET(thaw_native_dof);
+      if (ImGui::Checkbox(Tr("Enable Bokeh Depth of Field", "Activar Profundidad de Campo (Bokeh)"),
+                          &dof_on)) {
+        REXCVAR_SET(thaw_native_dof, dof_on);
+        PushVisualSettings();
+        dirty_ = true;
+        ShowToast(dof_on ? Tr("Depth of Field enabled", "Depth of Field activado")
+                         : Tr("Depth of Field disabled", "Depth of Field desactivado"));
+      }
+      if (dof_on) {
+        float dof_str = std::clamp(float(REXCVAR_GET(thaw_native_dof_strength)), 0.0f, 2.0f);
+        float dof_foc = std::clamp(float(REXCVAR_GET(thaw_native_dof_focus)), 1.5f, 60.0f);
+        float dof_rng = std::clamp(float(REXCVAR_GET(thaw_native_dof_range)), 1.0f, 25.0f);
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Bokeh Blur##dof", "Desenfoque Bokeh##dof"), &dof_str, 0.0f, 2.0f,
+                               "%.2f")) {
+          REXCVAR_SET(thaw_native_dof_strength, double(dof_str));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Focus Distance (m)##dof", "Distancia de Enfoque (m)##dof"),
+                               &dof_foc, 1.5f, 60.0f, "%.1f m")) {
+          REXCVAR_SET(thaw_native_dof_focus, double(dof_foc));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Sharp Zone (m)##dof", "Zona Nítida (m)##dof"), &dof_rng, 1.0f,
+                               25.0f, "%.1f m")) {
+          REXCVAR_SET(thaw_native_dof_range, double(dof_rng));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+      }
+
+      ImGui::Spacing();
+      ImGui::Separator();
+      ImGui::Spacing();
+
+      // Cel-Shading / Comic Mode
+      SubLabel(Tr("Cel-Shading / Comic Mode", "Modo Cel-Shading / Cómic"));
+      bool cel_on = REXCVAR_GET(thaw_native_cel);
+      if (ImGui::Checkbox(Tr("Enable Cel-Shading & Ink Outlines",
+                             "Activar Cel-Shading y Contornos de Tinta"),
+                          &cel_on)) {
+        REXCVAR_SET(thaw_native_cel, cel_on);
+        PushVisualSettings();
+        dirty_ = true;
+        ShowToast(cel_on ? Tr("Cel-Shading enabled", "Cel-Shading activado")
+                         : Tr("Cel-Shading disabled", "Cel-Shading desactivado"));
+      }
+      if (cel_on) {
+        float outline = std::clamp(float(REXCVAR_GET(thaw_native_cel_outline)), 0.0f, 1.5f);
+        float thick = std::clamp(float(REXCVAR_GET(thaw_native_cel_thickness)), 0.5f, 2.5f);
+        int bands = std::clamp(int(std::lround(REXCVAR_GET(thaw_native_cel_bands))), 0, 8);
+        float boost = std::clamp(float(REXCVAR_GET(thaw_native_cel_boost)), 0.0f, 1.0f);
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Ink Strength##cel", "Intensidad de Tinta##cel"),
+                               &outline, 0.0f, 1.5f, "%.2f")) {
+          REXCVAR_SET(thaw_native_cel_outline, double(outline));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Outline Thickness##cel", "Grosor de Contorno##cel"),
+                               &thick, 0.5f, 2.5f, "%.2f")) {
+          REXCVAR_SET(thaw_native_cel_thickness, double(thick));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderInt(Tr("Shading Bands (0=Outlines Only)##cel",
+                                "Bandas de Sombra (0=Solo Contornos)##cel"),
+                             &bands, 0, 8)) {
+          REXCVAR_SET(thaw_native_cel_bands, double(bands));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::SliderFloat(Tr("Comic Color Punch##cel", "Viveza de Color Cómic##cel"),
+                               &boost, 0.0f, 1.0f, "%.2f")) {
+          REXCVAR_SET(thaw_native_cel_boost, double(boost));
+          PushVisualSettings();
+          dirty_ = true;
+        }
+      }
+      ImGui::Spacing();
     }
   }
 
   void DrawDisplayPage() {
-    SectionHeader(Tr("WINDOW & DISPLAY", "VENTANA Y PANTALLA"), Tr("LIVE", "EN VIVO"));
-    bool fullscreen = window_ ? window_->IsFullscreen() : false;
-    if (ImGui::Checkbox(Tr("Fullscreen", "Pantalla completa"), &fullscreen)) {
-      if (window_) window_->SetFullscreen(fullscreen);
-      rex::cvar::SetFlagByName("fullscreen", fullscreen ? "true" : "false");
-      dirty_ = true;
-    }
-    bool letterbox = rex::cvar::Query<bool>("present_letterbox");
-    if (ImGui::Checkbox(Tr("Keep 16:9 aspect ratio (Letterbox)",
-                           "Mantener relación de aspecto 16:9 (Letterbox)"),
-                        &letterbox)) {
-      rex::cvar::SetFlagByName("present_letterbox", letterbox ? "true" : "false");
-      dirty_ = true;
-    }
-
-    SectionHeader(Tr("SYNC & PERFORMANCE", "SINCRONIZACIÓN Y RENDIMIENTO"));
-    int sync_mode = std::clamp(int(REXCVAR_GET(thaw_present_mode)), 0, 2);
-    const char* sync_labels[] = {
-        "Mailbox / Fast Sync",
-        "V-Sync (FIFO)",
-        Tr("Immediate (No Sync)", "Inmediato (Sin Sync)"),
-    };
-    const float sync_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
-    for (int i = 0; i < 3; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(sync_labels[i], sync_mode == i, sync_w)) {
-        REXCVAR_SET(thaw_present_mode, i);
-        ApplyPresentMode(i);
+    if (CategoryGroup(Tr("WINDOW, SYNC & FRAME RATE##grp_disp",
+                         "VENTANA, SINCRONIZACIÓN Y FPS##grp_disp"),
+                      true)) {
+      bool fullscreen = window_ ? window_->IsFullscreen() : false;
+      if (ImGui::Checkbox(Tr("Fullscreen", "Pantalla completa"), &fullscreen)) {
+        if (window_) window_->SetFullscreen(fullscreen);
+        rex::cvar::SetFlagByName("fullscreen", fullscreen ? "true" : "false");
         dirty_ = true;
-        ShowToast(std::string(Tr("Sync: ", "Sincronización: ")) + sync_labels[i]);
       }
-    }
-    ImGui::TextDisabled("%s", Tr("Mailbox offers low latency without tearing; V-Sync locks strictly to your monitor.",
-                                 "Mailbox ofrece baja latencia sin desgarro; V-Sync bloquea estrictamente al monitor."));
-
-    SectionHeader(Tr("FPS LIMIT (VBLANK)", "LÍMITE DE FPS (VBLANK)"),
-                  Tr("LIVE · 1x PHYSICS", "EN VIVO · FÍSICA 1x"));
-    const int cur_target_fps = rex::cvar::Query<int32_t>("gpu_target_fps");
-    const int fps_vals[] = {30, 60, 90, 120, 144};
-    const char* fps_labels[] = {"30 FPS", "60 FPS", "90 FPS", "120 FPS", "144 FPS"};
-    const float fps_w = (ImGui::GetContentRegionAvail().x - 32.0f) / 5.0f;
-    for (int i = 0; i < 5; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(fps_labels[i], cur_target_fps == fps_vals[i], fps_w)) {
-        rex::cvar::SetFlagByName("gpu_target_fps", std::to_string(fps_vals[i]));
+      ImGui::SameLine(260.0f);
+      bool letterbox = rex::cvar::Query<bool>("present_letterbox");
+      if (ImGui::Checkbox(Tr("Keep 16:9 Letterbox", "Mantener Letterbox 16:9"), &letterbox)) {
+        rex::cvar::SetFlagByName("present_letterbox", letterbox ? "true" : "false");
         dirty_ = true;
-        ShowToast(std::string(Tr("FPS limit: ", "Límite de FPS: ")) + fps_labels[i]);
       }
-    }
-    ImGui::TextDisabled("%s", Tr("Automatically locks game physics to 1x at all frame rate caps.",
-                                 "Sincroniza la física del juego automáticamente a 1x en todos los límites."));
 
-    SectionHeader(Tr("OVERLAY & COMPILATION", "SUPERPOSICIÓN Y COMPILACIÓN"));
-    bool overlay = REXCVAR_GET(thaw_fps_overlay);
-    if (ImGui::Checkbox(Tr("Show FPS counter in top-right corner (F2)",
-                           "Mostrar contador de FPS en esquina superior derecha (F2)"),
-                        &overlay)) {
-      REXCVAR_SET(thaw_fps_overlay, overlay);
-      dirty_ = true;
-    }
-    bool async_shaders = rex::cvar::Query<bool>("async_shader_compilation");
-    if (ImGui::Checkbox(Tr("Async shader compilation (reduces micro-stutter)",
-                           "Compilación asíncrona de shaders (menos micro-tirones)"),
-                        &async_shaders)) {
-      rex::cvar::SetFlagByName("async_shader_compilation", async_shaders ? "true" : "false");
-      dirty_ = true;
-    }
-    bool submit_primary = rex::cvar::Query<bool>("vulkan_submit_on_primary_buffer_end");
-    if (ImGui::Checkbox(Tr("Submit commands at primary buffer end",
-                           "Enviar comandos al cerrar el buffer principal"),
-                        &submit_primary)) {
-      rex::cvar::SetFlagByName("vulkan_submit_on_primary_buffer_end",
-                               submit_primary ? "true" : "false");
-      dirty_ = true;
-    }
-    bool skip_intro = rex::cvar::Query<bool>("thaw_skip_intro");
-    if (ImGui::Checkbox(Tr("Skip intro movies on startup (go straight to main menu)",
-                           "Saltar videos de intro al iniciar (ir directo al menú principal)"),
-                        &skip_intro)) {
-      rex::cvar::SetFlagByName("thaw_skip_intro", skip_intro ? "true" : "false");
-      dirty_ = true;
-      ShowToast(skip_intro ? Tr("Skip intros: ON", "Saltar intros: ACTIVADO")
-                           : Tr("Skip intros: OFF", "Saltar intros: DESACTIVADO"));
-    }
-
-    ImGui::Spacing();
-    SectionHeader(Tr("GAME LANGUAGE (EUROPEAN ISO)", "IDIOMA DEL JUEGO (ISO EUROPEA)"));
-    const uint32_t cur_lang = rex::cvar::Query<uint32_t>("user_language");
-    struct LangOption {
-      const char* label;
-      uint32_t id;
-    };
-    const LangOption kLangs[] = {
-        {"English", 1},
-        {"Español", 5},
-        {"Français", 4},
-        {"Deutsch", 3},
-        {"Italiano", 6},
-    };
-    for (int i = 0; i < 5; ++i) {
-      if (i > 0) ImGui::SameLine();
-      if (SegmentedButton(kLangs[i].label, cur_lang == kLangs[i].id, 108.0f)) {
-        rex::cvar::SetFlagByName("user_language", std::to_string(kLangs[i].id));
-        rex::cvar::SaveConfig(config_path_);
-        dirty_ = false;
-        ShowToast(std::string(Tr("Language: ", "Idioma: ")) + kLangs[i].label +
-                  Tr(" (restart game to apply)", " (reinicia el juego para aplicar)"));
+      ImGui::Spacing();
+      SubLabel(Tr("Presentation Sync Mode", "Modo de Sincronización"));
+      int sync_mode = std::clamp(int(REXCVAR_GET(thaw_present_mode)), 0, 2);
+      const char* sync_labels[] = {
+          "Mailbox / Fast Sync",
+          "V-Sync (FIFO)",
+          Tr("Immediate (No Sync)", "Inmediato (Sin Sync)"),
+      };
+      const float sync_w = (ImGui::GetContentRegionAvail().x - 20.0f) / 3.0f;
+      for (int i = 0; i < 3; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(sync_labels[i], sync_mode == i, sync_w)) {
+          REXCVAR_SET(thaw_present_mode, i);
+          ApplyPresentMode(i);
+          dirty_ = true;
+          ShowToast(std::string(Tr("Sync: ", "Sincronización: ")) + sync_labels[i]);
+        }
       }
+      HintCaption(Tr("Mailbox offers low latency without tearing; V-Sync locks strictly to your monitor.",
+                     "Mailbox ofrece baja latencia sin desgarro; V-Sync bloquea estrictamente al monitor."));
+
+      ImGui::Spacing();
+      SubLabel(Tr("FPS Limit (VBlank · 1x Physics)", "Límite de FPS (VBlank · Física 1x)"));
+      const int cur_target_fps = rex::cvar::Query<int32_t>("gpu_target_fps");
+      const int fps_vals[] = {30, 60, 90, 120, 144};
+      const char* fps_labels[] = {"30 FPS", "60 FPS", "90 FPS", "120 FPS", "144 FPS"};
+      const float fps_w = (ImGui::GetContentRegionAvail().x - 40.0f) / 5.0f;
+      for (int i = 0; i < 5; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(fps_labels[i], cur_target_fps == fps_vals[i], fps_w)) {
+          rex::cvar::SetFlagByName("gpu_target_fps", std::to_string(fps_vals[i]));
+          dirty_ = true;
+          ShowToast(std::string(Tr("FPS limit: ", "Límite de FPS: ")) + fps_labels[i]);
+        }
+      }
+      HintCaption(Tr("Automatically locks game physics to 1x at all frame rate caps.",
+                     "Sincroniza la física del juego automáticamente a 1x en todos los límites."));
+      ImGui::Spacing();
     }
-    ImGui::TextDisabled("%s", Tr("Saved to thaw_config.toml. Requires restarting the game to reload texts.",
-                                 "Se guarda en thaw_config.toml. Requiere reiniciar el juego para cargar los textos."));
+
+    if (CategoryGroup(Tr("OVERLAY, ENGINE & GAME LANGUAGE##grp_eng",
+                         "OVERLAY, MOTOR E IDIOMA DEL JUEGO##grp_eng"),
+                      true)) {
+      bool overlay = REXCVAR_GET(thaw_fps_overlay);
+      if (ImGui::Checkbox(Tr("Show FPS counter in top-right corner (F2)",
+                             "Mostrar contador de FPS en esquina superior derecha (F2)"),
+                          &overlay)) {
+        REXCVAR_SET(thaw_fps_overlay, overlay);
+        dirty_ = true;
+      }
+      bool async_shaders = rex::cvar::Query<bool>("async_shader_compilation");
+      if (ImGui::Checkbox(Tr("Async shader compilation (reduces micro-stutter)",
+                             "Compilación asíncrona de shaders (menos micro-tirones)"),
+                          &async_shaders)) {
+        rex::cvar::SetFlagByName("async_shader_compilation", async_shaders ? "true" : "false");
+        dirty_ = true;
+      }
+      bool submit_primary = rex::cvar::Query<bool>("vulkan_submit_on_primary_buffer_end");
+      if (ImGui::Checkbox(Tr("Submit commands at primary buffer end",
+                             "Enviar comandos al cerrar el buffer principal"),
+                          &submit_primary)) {
+        rex::cvar::SetFlagByName("vulkan_submit_on_primary_buffer_end",
+                                 submit_primary ? "true" : "false");
+        dirty_ = true;
+      }
+      bool skip_intro = rex::cvar::Query<bool>("thaw_skip_intro");
+      if (ImGui::Checkbox(Tr("Skip intro movies on startup (go straight to main menu)",
+                             "Saltar videos de intro al iniciar (ir directo al menú principal)"),
+                          &skip_intro)) {
+        rex::cvar::SetFlagByName("thaw_skip_intro", skip_intro ? "true" : "false");
+        dirty_ = true;
+        ShowToast(skip_intro ? Tr("Skip intros: ON", "Saltar intros: ACTIVADO")
+                             : Tr("Skip intros: OFF", "Saltar intros: DESACTIVADO"));
+      }
+
+      ImGui::Spacing();
+      SubLabel(Tr("Game Language (European ISO)", "Idioma del Juego (ISO Europea)"));
+      const uint32_t cur_lang = rex::cvar::Query<uint32_t>("user_language");
+      struct LangOption {
+        const char* label;
+        uint32_t id;
+      };
+      const LangOption kLangs[] = {
+          {"English", 1},
+          {"Español", 5},
+          {"Français", 4},
+          {"Deutsch", 3},
+          {"Italiano", 6},
+      };
+      const float lw = (ImGui::GetContentRegionAvail().x - 40.0f) / 5.0f;
+      for (int i = 0; i < 5; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (SegmentedButton(kLangs[i].label, cur_lang == kLangs[i].id, lw)) {
+          rex::cvar::SetFlagByName("user_language", std::to_string(kLangs[i].id));
+          rex::cvar::SaveConfig(config_path_);
+          dirty_ = false;
+          ShowToast(std::string(Tr("Language: ", "Idioma: ")) + kLangs[i].label +
+                    Tr(" (restart game to apply)", " (reinicia el juego para aplicar)"));
+        }
+      }
+      HintCaption(Tr("Saved to thaw_config.toml. Requires restarting the game to reload texts.",
+                     "Se guarda en thaw_config.toml. Requiere reiniciar el juego para cargar los textos."));
+      ImGui::Spacing();
+    }
   }
 
   void HandleKeyCapture() {
@@ -1676,9 +1853,9 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
           std::string cur_key = rex::cvar::GetFlagByName(action.cvar_name);
           if (cur_key.empty()) cur_key = action.default_key;
           if (capturing_cvar_ == action.cvar_name) {
-            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "[ ... ]");
+            ImGui::TextColored(kDangerRed, "[ ... ]");
           } else {
-            ImGui::TextColored(ImVec4(0.96f, 0.62f, 0.04f, 1.0f), "[ %s ]", cur_key.c_str());
+            ImGui::TextColored(kMagentaHover, "[ %s ]", cur_key.c_str());
           }
 
           ImGui::TableSetColumnIndex(2);
@@ -1701,6 +1878,112 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       }
       dirty_ = true;
       ShowToast(Tr("Keyboard controls reset", "Controles de teclado restablecidos"));
+    }
+  }
+
+  void DrawSkatersPage() {
+    SectionHeader(Tr("CUSTOM SKATERS (reTHAWed)", "SKATERS EXTRA (reTHAWed)"),
+                  Tr("LIVE SWAP", "CAMBIO EN VIVO"));
+    ImGui::TextWrapped(
+        "%s",
+        Tr("Drop any reTHAWed skater folder (skater.ini + .skin.wpc + .tex.wpc) into "
+           "mods/skaters/ and select it here. Original game skaters are never overwritten "
+           "- switch back to Original anytime in real time.",
+           "Coloca cualquier carpeta de skater de reTHAWed (skater.ini + .skin.wpc + .tex.wpc) "
+           "en mods/skaters/ y selecciónala aquí. Ningún skater original del juego se reemplaza "
+           "- puedes volver al Original en cualquier momento en tiempo real."));
+    ImGui::Spacing();
+
+    auto& mgr = thaw::custom_skaters::Manager();
+    const int active_idx = mgr.GetActiveIndex();
+    const auto skaters = mgr.ListSkaters();
+
+    // Top action bar: Original (Vanilla) button + Refresh button
+    const bool is_vanilla = (active_idx < 0);
+    if (SegmentedButton(Tr("Original / Vanilla Skater", "Skater Original / Vanilla"),
+                        is_vanilla, 240.0f)) {
+      mgr.SetActiveIndex(-1);
+      ShowToast(Tr("Switched to original game skater", "Vuelto al skater original del juego"));
+    }
+
+    ImGui::SameLine(0.0f, 10.0f);
+    if (ImGui::Button(Tr("Rescan mods/skaters", "Recargar mods/skaters"), ImVec2(190.0f, 30.0f))) {
+      mgr.Rescan();
+      ShowToast(Tr("Rescanned custom skaters folder", "Carpeta de skaters recargada"));
+    }
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    if (skaters.empty()) {
+      HintCaption(
+          Tr("No reTHAWed skaters found in mods/skaters/ yet.",
+             "No se encontraron skaters de reTHAWed en mods/skaters/ todavía."));
+      return;
+    }
+
+    ImGui::SetWindowFontScale(0.95f);
+    ImGui::TextDisabled(Tr("Found %zu custom skater(s) - click to equip on Player 0:",
+                           "Se encontraron %zu skater(s) extra - haz clic para equipar en Jugador 0:"),
+                        skaters.size());
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::Spacing();
+
+    for (const auto& sk : skaters) {
+      const bool selected = (sk.index == active_idx);
+      ImGui::PushID(sk.index);
+      if (selected) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.00f, 0.039f, 0.471f, 0.28f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.00f, 0.039f, 0.471f, 0.40f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+      } else {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.098f, 0.090f, 0.133f, 0.95f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.180f, 0.110f, 0.184f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.94f, 0.92f, 0.97f, 1.0f));
+      }
+
+      std::string btn_label = sk.display_name;
+      if (!sk.author.empty()) {
+        btn_label += "  -  " + sk.author;
+      }
+      if (selected) {
+        btn_label = std::string(Tr("[ACTIVE] ", "[ACTIVO] ")) + btn_label;
+      }
+
+      ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.03f, 0.5f));
+      if (ImGui::Button(btn_label.c_str(), ImVec2(-1.0f, 36.0f))) {
+        mgr.SetActiveIndex(sk.index);
+        ShowToast(std::string(Tr("Equipped: ", "Equipado: ")) + sk.display_name);
+      }
+      if (selected) {
+        const ImVec2 rmin = ImGui::GetItemRectMin();
+        const ImVec2 rmax = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            rmin, ImVec2(rmin.x + 3.5f, rmax.y), ImGui::ColorConvertFloat4ToU32(kMagenta), 2.0f);
+      }
+      ImGui::PopStyleVar();
+      ImGui::PopStyleColor(3);
+
+      // Compact metadata line beneath button (slightly larger subtitle scale)
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
+      ImGui::SetWindowFontScale(0.92f);
+      if (sk.failed) {
+        ImGui::TextColored(kDangerRed, "Error: %s", sk.error.c_str());
+      } else if (sk.loaded) {
+        ImGui::TextColored(kSuccessMint,
+                           Tr("GPU Loaded · %u tris · Scale %.2fx/%.2fx/%.2fx",
+                              "Cargado en GPU · %u tris · Escala %.2fx/%.2fx/%.2fx"),
+                           sk.tri_count, sk.scale_x, sk.scale_y, sk.scale_z);
+      } else {
+        ImGui::TextColored(ImVec4(0.68f, 0.64f, 0.76f, 0.92f),
+                           Tr("Ready (loads on demand) · Scale %.2fx/%.2fx/%.2fx",
+                              "Listo (carga al seleccionar) · Escala %.2fx/%.2fx/%.2fx"),
+                           sk.scale_x, sk.scale_y, sk.scale_z);
+      }
+      ImGui::SetWindowFontScale(1.0f);
+      ImGui::Spacing();
+      ImGui::PopID();
     }
   }
 
@@ -1734,10 +2017,10 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
   }
 
   void DrawFooter() {
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.96f, 0.62f, 0.04f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.69f, 0.16f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.06f, 0.08f, 1.0f));
-    if (ImGui::Button(Tr("Resume Game (F1)", "Reanudar Juego (F1)"), ImVec2(190.0f, 34.0f))) {
+    ImGui::PushStyleColor(ImGuiCol_Button, kMagenta);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kMagentaHover);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    if (ImGui::Button(Tr("Resume Game (F1)", "Reanudar Juego (F1)"), ImVec2(195.0f, 34.0f))) {
       set_visible(false);
     }
     ImGui::PopStyleColor(3);
@@ -1761,13 +2044,12 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       ImGui::SameLine();
       ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
       ImGui::AlignTextToFramePadding();
-      ImGui::TextColored(ImVec4(0.18f, 0.88f, 0.45f, 1.0f), "%s", toast_message_.c_str());
+      ImGui::TextColored(kSuccessMint, "%s", toast_message_.c_str());
     } else if (autosave_badge_timer_ > 0) {
       ImGui::SameLine();
       ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
       ImGui::AlignTextToFramePadding();
-      ImGui::TextColored(ImVec4(0.42f, 0.82f, 0.98f, 0.90f), "%s",
-                         Tr("Auto-saved", "Guardado automático"));
+      ImGui::TextColored(kMagentaHover, "%s", Tr("Auto-saved", "Guardado automático"));
     }
   }
 

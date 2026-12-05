@@ -620,6 +620,8 @@ def build_catalog(force: bool = False) -> List[Dict[str, Any]]:
             m = active_models[it["id"]]
             entry["custom_model_info"] = {
                 "mesh": m.get("mesh", ""),
+                "wpc_dir": m.get("wpc_dir", ""),
+                "wpc_name": m.get("wpc_name", ""),
                 "submeshes": len(m.get("submesh_textures", [])),
             }
         else:

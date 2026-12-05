@@ -10,17 +10,24 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import json
 import os
 import queue
+import re
 import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
 import tkinter as tk
+import urllib.error
+import urllib.request
 import webbrowser
+import zipfile
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -28,35 +35,110 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import extract_xbox360_iso as xdvdfs  # noqa: E402
 
+APP_VERSION = "1.0.0"
+GITHUB_REPO = "yishirou-01/wasteland-recomp"
+GITHUB_API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
+
+IS_WINDOWS = sys.platform == "win32"
+PLATFORM_ID = "windows-amd64" if IS_WINDOWS else "linux-amd64"
+SDK_ASSET_NAME = f"rexglue-sdk-{PLATFORM_ID}.{'zip' if IS_WINDOWS else 'tar.xz'}"
+
 EXPECTED_XEX_SHA256 = "83f1f335eaf616a1df08f678b5bde6e8044baec9fbbe5d1533fbda6279bbb549"
 SDK_REPO = "https://github.com/rexglue/rexglue-sdk.git"
 SDK_COMMIT = "c94f5ebdcb3c9d1a460ca48e04f9758448f8d518"
+SDK_PATCH_PATH = ROOT / "sdk_patch" / "thaw-sdk-full.patch"
 
 GAME_DATA = ROOT / "extracted_iso"
 VERIFY_MARKER = GAME_DATA / ".thaw_verified"
 SDK_SRC = ROOT / ".sdk_src" / "rexglue-sdk-src"
-SDK_PREFIX = ROOT / "rexglue_sdk" / "linux-amd64"
+SDK_PREFIX = ROOT / "rexglue_sdk" / PLATFORM_ID
+SDK_VERSION_FILE = SDK_PREFIX / ".sdk_version"
 THAW_BUILD = ROOT / "thaw_rexglue" / "build"
-THAW_BIN = THAW_BUILD / "thaw"
+THAW_BIN = THAW_BUILD / ("thaw.exe" if IS_WINDOWS else "thaw")
+LOGO_PATH = ROOT / "tools" / "mod_studio" / "static" / "assets" / "logo-wasteland.png"
 
-# Colors (matching THAW F1 menu & Mod Studio)
-BG = "#0d1117"
-CARD = "#161b22"
-CARD_BORDER = "#2a3241"
-TEXT = "#eef2f7"
-MUTED = "#8b949e"
-ACCENT = "#f59e0b"
-ACCENT_HOVER = "#fbbf24"
-GREEN = "#22c55e"
-RED = "#ef4444"
-BTN_SEC = "#212836"
-BTN_SEC_HOVER = "#2d3748"
+
+def compute_sdk_fingerprint() -> str:
+    """Deterministic fingerprint of SDK commit + thaw-sdk-full.patch."""
+    patch_hash = "nopatch"
+    if SDK_PATCH_PATH.is_file():
+        patch_hash = hashlib.sha256(SDK_PATCH_PATH.read_bytes()).hexdigest()[:12]
+    return f"{SDK_COMMIT[:12]}-{patch_hash}"
+
+
+def parse_semver(tag: str) -> tuple[int, ...]:
+    nums = [int(x) for x in re.findall(r"\d+", tag or "")]
+    return tuple(nums[:4]) if nums else (0,)
+
+
+def detect_linux_distro() -> tuple[str, str]:
+    """Return (distro_name, install_cmd) tailored to the user's Linux distro."""
+    os_id = ""
+    id_like = ""
+    pretty = "Linux"
+    try:
+        for line in Path("/etc/os-release").read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("ID="):
+                os_id = line.split("=", 1)[1].strip().strip('"').lower()
+            elif line.startswith("ID_LIKE="):
+                id_like = line.split("=", 1)[1].strip().strip('"').lower()
+            elif line.startswith("PRETTY_NAME="):
+                pretty = line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    tags = f"{os_id} {id_like}"
+    if any(k in tags for k in ("fedora", "rhel", "centos", "nobara", "bazzite")):
+        return (
+            pretty,
+            "sudo dnf install git cmake ninja-build clang python3 pkgconf-pkg-config "
+            "ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel",
+        )
+    if any(k in tags for k in ("ubuntu", "debian", "mint", "pop", "elementary", "zorin")):
+        return (
+            pretty,
+            "sudo apt install git cmake ninja-build clang python3 pkg-config "
+            "libavformat-dev libavcodec-dev libswresample-dev libavutil-dev "
+            "libssl-dev zlib1g-dev libvulkan-dev",
+        )
+    if any(k in tags for k in ("arch", "manjaro", "endeavouros", "cachyos", "steamos")):
+        return (
+            pretty,
+            "sudo pacman -S git cmake ninja clang python pkgconf ffmpeg openssl zlib vulkan-icd-loader",
+        )
+    if "suse" in tags:
+        return (
+            pretty,
+            "sudo zypper install git cmake ninja clang python3 pkg-config "
+            "ffmpeg-devel libopenssl-devel zlib-devel vulkan-devel",
+        )
+    return (
+        pretty,
+        "Install: cmake, ninja, clang, pkg-config, ffmpeg-dev, openssl-dev, zlib-dev, vulkan-loader",
+    )
+
+# Colors (Wasteland Recomp Punk / Skate Zine — matches Mod Studio & F1 Menu)
+BG = "#08080b"
+HEADER_BG = "#0d0b12"
+CARD = "#0f0e14"
+CARD_INSET = "#08070c"
+CARD_BORDER = "#352940"
+TEXT = "#f6f4f8"
+MUTED = "#b4aebf"
+SUBTLE = "#827a91"
+ACCENT = "#ff0a78"
+ACCENT_HOVER = "#ff3a92"
+GREEN = "#34d399"
+RED = "#ff4d6d"
+BTN_SEC = "#1a1724"
+BTN_SEC_HOVER = "#2a192b"
 
 STRINGS = {
-    "title": ("THAW — Native Vulkan Launcher (v1.0.0)", "THAW — Lanzador Nativo Vulkan (v1.0.0)"),
+    "title": ("Wasteland Recomp — Native Vulkan Launcher", "Wasteland Recomp — Lanzador Nativo Vulkan"),
+    "header_label": ("Native Vulkan Launcher", "Lanzador Nativo Vulkan"),
     "subtitle": (
-        "Tony Hawk's American Wasteland · 4K / 120 FPS · MSAA · SSAO · Bloom · Mod Studio",
-        "Tony Hawk's American Wasteland · 4K / 120 FPS · MSAA · SSAO · Bloom · Mod Studio",
+        "Tony Hawk's American Wasteland · 4K / 120 FPS · MSAA · GTAO · Bloom · Mod Studio",
+        "Tony Hawk's American Wasteland · 4K / 120 FPS · MSAA · GTAO · Bloom · Mod Studio",
     ),
     "step1_title": ("1. Xbox 360 Game Data (One-Time Extraction)", "1. Datos del Juego Xbox 360 (Extracción Única)"),
     "step2_title": ("2. ReXGlue Native Vulkan SDK", "2. SDK Nativo Vulkan ReXGlue"),
@@ -68,7 +150,14 @@ STRINGS = {
     "status_pending": ("Pending", "Pendiente"),
     "status_running": ("Working...", "Trabajando..."),
     "status_done": ("Ready", "Listo"),
+    "status_update": ("Update ready", "Actualización"),
     "status_error": ("Error", "Error"),
+    "sdk_from_source": (
+        "Build SDK from source (advanced — otherwise downloads prebuilt SDK from GitHub Releases)",
+        "Compilar SDK desde código fuente (avanzado — si no, descarga el SDK precompilado de GitHub)",
+    ),
+    "update_banner": ("New version available: {tag}", "Nueva versión disponible: {tag}"),
+    "btn_update": ("Update Now", "Actualizar"),
     "btn_install": ("⚡  Install & Setup THAW", "⚡  Instalar y Configurar THAW"),
     "btn_play": ("▶  Play THAW (4K / 120 FPS)", "▶  Jugar THAW (4K / 120 FPS)"),
     "btn_modstudio": ("🎨  Mod Studio", "🎨  Mod Studio"),
@@ -97,10 +186,13 @@ class ThawLauncher(tk.Tk):
         self.busy = False
         self.log_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self.iso_path_var = tk.StringVar()
+        self.build_sdk_from_source_var = tk.BooleanVar(value=False)
+        self.latest_release_tag: str | None = None
+        self.latest_release_url: str = GITHUB_RELEASES_URL
 
         self.title(self._t("title"))
-        self.geometry("760x640")
-        self.minsize(680, 560)
+        self.geometry("860x700")
+        self.minsize(820, 640)
         self.configure(bg=BG)
 
         self._configure_styles()
@@ -111,6 +203,7 @@ class ThawLauncher(tk.Tk):
         self._auto_detect_iso()
         self._refresh_status()
         self.after(80, self._poll_queue)
+        threading.Thread(target=self._check_app_updates_bg, daemon=True).start()
 
     def _t(self, key: str) -> str:
         pair = STRINGS.get(key, (key, key))
@@ -123,54 +216,109 @@ class ThawLauncher(tk.Tk):
         except tk.TclError:
             pass
         style.configure(
-            "Amber.Horizontal.TProgressbar",
-            troughcolor="#1f2633",
+            "Magenta.Horizontal.TProgressbar",
+            troughcolor="#17151f",
             background=ACCENT,
             bordercolor=CARD_BORDER,
-            lightcolor=ACCENT,
+            lightcolor=ACCENT_HOVER,
             darkcolor=ACCENT,
             thickness=10,
         )
 
+    def _load_logo_photo(self, target_h: int = 56) -> tk.PhotoImage | None:
+        if not LOGO_PATH.is_file():
+            return None
+        try:
+            from PIL import Image, ImageTk  # type: ignore
+
+            img = Image.open(LOGO_PATH).convert("RGBA")
+            w, h = img.size
+            if h > 0:
+                new_w = max(1, int(round(w * (target_h / float(h)))))
+                img = img.resize((new_w, target_h), Image.Resampling.LANCZOS)
+            return ImageTk.PhotoImage(img)
+        except Exception:
+            try:
+                raw = tk.PhotoImage(file=str(LOGO_PATH))
+                h = raw.height()
+                if h > target_h * 1.4:
+                    factor = max(1, int(round(h / float(target_h))))
+                    raw = raw.subsample(factor, factor)
+                return raw
+            except Exception:
+                return None
+
     def _build_ui(self) -> None:
-        # Header
-        hdr = tk.Frame(self, bg=BG, padx=20, pady=14)
+        # Header banner (Wasteland Recomp topbar)
+        hdr_outer = tk.Frame(self, bg=HEADER_BG)
+        hdr_outer.pack(fill="x")
+
+        hdr = tk.Frame(hdr_outer, bg=HEADER_BG, padx=20, pady=12)
         hdr.pack(fill="x")
 
-        title_col = tk.Frame(hdr, bg=BG)
-        title_col.pack(side="left", fill="x", expand=True)
-
-        row1 = tk.Frame(title_col, bg=BG)
-        row1.pack(anchor="w")
-        tk.Label(
-            row1, text="THAW", bg=ACCENT, fg="#0b0e14", font=("Sans", 11, "bold"), padx=8, pady=2
-        ).pack(side="left")
-        self.lbl_title = tk.Label(
-            row1, text="  Native Vulkan Launcher", bg=BG, fg=TEXT, font=("Sans", 14, "bold")
+        # Pack language switcher first on the right so it never gets clipped
+        lang_frame = tk.Frame(
+            hdr, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1, padx=3, pady=3
         )
-        self.lbl_title.pack(side="left")
-
-        self.lbl_sub = tk.Label(
-            title_col, text=self._t("subtitle"), bg=BG, fg=MUTED, font=("Sans", 9)
-        )
-        self.lbl_sub.pack(anchor="w", pady=(4, 0))
-
-        # Language switcher [EN | ES]
-        lang_frame = tk.Frame(hdr, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1, padx=3, pady=3)
-        lang_frame.pack(side="right", anchor="n")
+        lang_frame.pack(side="right", anchor="n", padx=(12, 0))
         self.btn_en = tk.Button(
             lang_frame, text="EN", command=lambda: self._set_lang("en"),
-            bd=0, relief="flat", font=("Sans", 9, "bold"), padx=8, pady=3, cursor="hand2"
+            bd=0, relief="flat", highlightthickness=0,
+            font=("Sans", 9, "bold"), padx=10, pady=4, cursor="hand2"
         )
         self.btn_en.pack(side="left")
         self.btn_es = tk.Button(
             lang_frame, text="ES", command=lambda: self._set_lang("es"),
-            bd=0, relief="flat", font=("Sans", 9, "bold"), padx=8, pady=3, cursor="hand2"
+            bd=0, relief="flat", highlightthickness=0,
+            font=("Sans", 9, "bold"), padx=10, pady=4, cursor="hand2"
         )
         self.btn_es.pack(side="left", padx=(2, 0))
 
+        self._logo_img = self._load_logo_photo(target_h=52)
+        if self._logo_img is not None:
+            tk.Label(hdr, image=self._logo_img, bg=HEADER_BG, bd=0).pack(
+                side="left", padx=(0, 14)
+            )
+
+        title_col = tk.Frame(hdr, bg=HEADER_BG)
+        title_col.pack(side="left", fill="x", expand=True)
+
+        row1 = tk.Frame(title_col, bg=HEADER_BG)
+        row1.pack(anchor="w")
+        if self._logo_img is None:
+            tk.Label(
+                row1, text="WASTELAND RECOMP", bg=ACCENT, fg="#ffffff",
+                font=("Sans", 10, "bold"), padx=8, pady=2
+            ).pack(side="left", padx=(0, 8))
+        self.lbl_title = tk.Label(
+            row1, text=self._t("header_label"), bg=HEADER_BG, fg=TEXT,
+            font=("Sans", 14, "bold")
+        )
+        self.lbl_title.pack(side="left")
+
+        self.lbl_sub = tk.Label(
+            title_col, text=self._t("subtitle"), bg=HEADER_BG, fg=MUTED, font=("Sans", 9)
+        )
+        self.lbl_sub.pack(anchor="w", pady=(3, 0))
+
+        # Hot neon magenta topbar divider (matches Mod Studio)
+        tk.Frame(hdr_outer, bg=ACCENT, height=2).pack(fill="x")
+
+        # Update notification banner (hidden until a newer GitHub Release is detected)
+        self.update_bar = tk.Frame(self, bg="#261020", padx=20, pady=7)
+        self.lbl_update = tk.Label(
+            self.update_bar, text="", bg="#261020", fg="#ffd1e6", font=("Sans", 9, "bold")
+        )
+        self.lbl_update.pack(side="left")
+        self.btn_update = tk.Button(
+            self.update_bar, text=self._t("btn_update"), command=self._apply_app_update,
+            bg=ACCENT, fg="#ffffff", activebackground=ACCENT_HOVER, activeforeground="#ffffff",
+            bd=0, highlightthickness=0, padx=12, pady=3, font=("Sans", 9, "bold"), cursor="hand2"
+        )
+        self.btn_update.pack(side="right")
+
         # Cards container
-        body = tk.Frame(self, bg=BG, padx=20)
+        body = tk.Frame(self, bg=BG, padx=20, pady=14)
         body.pack(fill="both", expand=True)
 
         # Step 1 Card (ISO + Extraction)
@@ -185,7 +333,7 @@ class ThawLauncher(tk.Tk):
         iso_row = tk.Frame(c1, bg=CARD)
         iso_row.pack(fill="x", pady=(8, 0))
         self.lbl_iso_val = tk.Label(
-            iso_row, textvariable=self.iso_path_var, bg="#0d1117", fg=MUTED,
+            iso_row, textvariable=self.iso_path_var, bg=CARD_INSET, fg=MUTED,
             anchor="w", padx=10, pady=6, font=("Sans", 9),
             highlightbackground=CARD_BORDER, highlightthickness=1
         )
@@ -205,6 +353,21 @@ class ThawLauncher(tk.Tk):
         self.lbl_s2.pack(side="left")
         self.badge_s2 = tk.Label(r2, text="", bg=CARD, fg=MUTED, font=("Sans", 9, "bold"))
         self.badge_s2.pack(side="right")
+        self.chk_sdk_src = tk.Checkbutton(
+            c2,
+            text=self._t("sdk_from_source"),
+            variable=self.build_sdk_from_source_var,
+            bg=CARD,
+            fg=MUTED,
+            activebackground=CARD,
+            activeforeground=TEXT,
+            selectcolor=CARD_INSET,
+            highlightthickness=0,
+            bd=0,
+            font=("Sans", 8),
+            cursor="hand2",
+        )
+        self.chk_sdk_src.pack(anchor="w", pady=(6, 0))
 
         # Step 3 Card (THAW binary)
         c3 = self._make_card(body)
@@ -218,10 +381,10 @@ class ThawLauncher(tk.Tk):
         # Progress bar + status line
         prog_box = tk.Frame(body, bg=BG)
         prog_box.pack(fill="x", pady=(6, 4))
-        self.lbl_progress = tk.Label(prog_box, text="", bg=BG, fg=ACCENT, font=("Sans", 9, "bold"), anchor="w")
+        self.lbl_progress = tk.Label(prog_box, text="", bg=BG, fg=ACCENT_HOVER, font=("Sans", 9, "bold"), anchor="w")
         self.lbl_progress.pack(fill="x")
         self.progress = ttk.Progressbar(
-            prog_box, style="Amber.Horizontal.TProgressbar", mode="determinate", maximum=100
+            prog_box, style="Magenta.Horizontal.TProgressbar", mode="determinate", maximum=100
         )
         self.progress.pack(fill="x", pady=(4, 0))
 
@@ -231,15 +394,16 @@ class ThawLauncher(tk.Tk):
 
         self.btn_primary = tk.Button(
             actions, text="", command=self._on_primary_click,
-            bg=ACCENT, fg="#0b0e14", activebackground=ACCENT_HOVER, activeforeground="#0b0e14",
+            bg=ACCENT, fg="#ffffff", activebackground=ACCENT_HOVER, activeforeground="#ffffff",
             bd=0, padx=18, pady=10, font=("Sans", 11, "bold"), cursor="hand2"
         )
         self.btn_primary.pack(side="left", fill="x", expand=True)
 
         self.btn_modstudio = tk.Button(
             actions, text=self._t("btn_modstudio"), command=self._launch_mod_studio,
-            bg=BTN_SEC, fg=TEXT, activebackground=BTN_SEC_HOVER, activeforeground=TEXT,
-            bd=0, padx=14, pady=10, font=("Sans", 10, "bold"), cursor="hand2"
+            bg=BTN_SEC, fg=TEXT, activebackground=BTN_SEC_HOVER, activeforeground="#ffffff",
+            highlightbackground=ACCENT, highlightthickness=1,
+            bd=0, padx=14, pady=9, font=("Sans", 10, "bold"), cursor="hand2"
         )
         self.btn_modstudio.pack(side="left", padx=(8, 0))
 
@@ -257,8 +421,8 @@ class ThawLauncher(tk.Tk):
         log_wrap = tk.Frame(body, bg=CARD_BORDER, padx=1, pady=1)
         log_wrap.pack(fill="both", expand=True)
         self.txt_log = tk.Text(
-            log_wrap, bg="#0a0d12", fg="#c9d1d9", font=("Monospace", 9),
-            bd=0, relief="flat", wrap="word", state="disabled", height=10, padx=8, pady=6
+            log_wrap, bg=CARD_INSET, fg="#d7d0e2", font=("Monospace", 9),
+            bd=0, relief="flat", wrap="word", state="disabled", height=9, padx=8, pady=6
         )
         scroll = tk.Scrollbar(log_wrap, command=self.txt_log.yview)
         self.txt_log.configure(yscrollcommand=scroll.set)
@@ -266,7 +430,7 @@ class ThawLauncher(tk.Tk):
         self.txt_log.pack(side="left", fill="both", expand=True)
 
         # Footer tip
-        self.lbl_hint = tk.Label(self, text=self._t("hint_f1"), bg=BG, fg=MUTED, font=("Sans", 8), pady=8)
+        self.lbl_hint = tk.Label(self, text=self._t("hint_f1"), bg=BG, fg=SUBTLE, font=("Sans", 9), pady=8)
         self.lbl_hint.pack(fill="x")
 
         self._update_lang_buttons()
@@ -278,22 +442,27 @@ class ThawLauncher(tk.Tk):
 
     def _update_lang_buttons(self) -> None:
         if self.lang == "en":
-            self.btn_en.configure(bg=ACCENT, fg="#0b0e14")
+            self.btn_en.configure(bg=ACCENT, fg="#ffffff")
             self.btn_es.configure(bg=CARD, fg=MUTED)
         else:
-            self.btn_es.configure(bg=ACCENT, fg="#0b0e14")
+            self.btn_es.configure(bg=ACCENT, fg="#ffffff")
             self.btn_en.configure(bg=CARD, fg=MUTED)
 
     def _set_lang(self, lang: str) -> None:
         self.lang = lang
         self.title(self._t("title"))
+        self.lbl_title.configure(text=self._t("header_label"))
         self.lbl_sub.configure(text=self._t("subtitle"))
         self.lbl_s1.configure(text=self._t("step1_title"))
         self.lbl_s2.configure(text=self._t("step2_title"))
+        self.chk_sdk_src.configure(text=self._t("sdk_from_source"))
         self.lbl_s3.configure(text=self._t("step3_title"))
         self.btn_browse.configure(text=self._t("browse"))
         self.btn_modstudio.configure(text=self._t("btn_modstudio"))
         self.btn_rebuild.configure(text=self._t("btn_rebuild"))
+        self.btn_update.configure(text=self._t("btn_update"))
+        if self.latest_release_tag:
+            self.lbl_update.configure(text=self._t("update_banner").format(tag=self.latest_release_tag))
         self.lbl_log.configure(text=self._t("log_title"))
         self.lbl_hint.configure(text=self._t("hint_f1"))
         self._update_lang_buttons()
@@ -320,17 +489,28 @@ class ThawLauncher(tk.Tk):
         if path:
             self.iso_path_var.set(path)
 
+    def _sdk_needs_update(self) -> bool:
+        if not SDK_VERSION_FILE.is_file():
+            return False
+        installed = SDK_VERSION_FILE.read_text(encoding="utf-8", errors="ignore").strip()
+        return bool(installed) and installed != compute_sdk_fingerprint()
+
     def _is_ready(self) -> tuple[bool, bool, bool]:
         s1 = VERIFY_MARKER.is_file() and (GAME_DATA / "default.xex").is_file()
-        s2 = (SDK_PREFIX / "lib" / "librexgpu-nativerd.so").is_file() and (SDK_PREFIX / "bin" / "rexglue").is_file()
-        s3 = THAW_BIN.is_file() and os.access(THAW_BIN, os.X_OK)
+        rexglue_bin = SDK_PREFIX / "bin" / ("rexglue.exe" if IS_WINDOWS else "rexglue")
+        native_lib = SDK_PREFIX / "lib" / ("rexgpu-nativerd.dll" if IS_WINDOWS else "librexgpu-nativerd.so")
+        s2_files = native_lib.is_file() and rexglue_bin.is_file()
+        s2 = s2_files and not self._sdk_needs_update()
+        s3 = THAW_BIN.is_file() and (IS_WINDOWS or os.access(THAW_BIN, os.X_OK))
         return s1, s2, s3
 
     def _set_badge(self, lbl: tk.Label, state: str) -> None:
         if state == "done":
             lbl.configure(text=f"✓  {self._t('status_done')}", fg=GREEN)
         elif state == "running":
-            lbl.configure(text=f"⟳  {self._t('status_running')}", fg=ACCENT)
+            lbl.configure(text=f"⟳  {self._t('status_running')}", fg=ACCENT_HOVER)
+        elif state == "update":
+            lbl.configure(text=f"↑  {self._t('status_update')}", fg=ACCENT_HOVER)
         elif state == "error":
             lbl.configure(text=f"✗  {self._t('status_error')}", fg=RED)
         else:
@@ -340,7 +520,12 @@ class ThawLauncher(tk.Tk):
         s1, s2, s3 = self._is_ready()
         if not self.busy:
             self._set_badge(self.badge_s1, "done" if s1 else "pending")
-            self._set_badge(self.badge_s2, "done" if s2 else "pending")
+            if s2:
+                self._set_badge(self.badge_s2, "done")
+            elif self._sdk_needs_update():
+                self._set_badge(self.badge_s2, "update")
+            else:
+                self._set_badge(self.badge_s2, "pending")
             self._set_badge(self.badge_s3, "done" if s3 else "pending")
         if s1:
             self.iso_path_var.set(self._t("iso_done"))
@@ -385,6 +570,13 @@ class ThawLauncher(tk.Tk):
                     step, st = payload
                     lbl = {1: self.badge_s1, 2: self.badge_s2, 3: self.badge_s3}[step]
                     self._set_badge(lbl, st)
+                elif kind == "update_available":
+                    tag, url = payload
+                    self.latest_release_tag = tag
+                    self.latest_release_url = url
+                    self.lbl_update.configure(text=self._t("update_banner").format(tag=tag))
+                    # Pack right below the header
+                    self.update_bar.pack(fill="x", after=self.winfo_children()[0])
                 elif kind == "done":
                     ok, err_msg = payload
                     self.progress.stop()
@@ -467,14 +659,67 @@ class ThawLauncher(tk.Tk):
 
         threading.Thread(target=_open_when_ready, daemon=True).start()
 
-    def _check_dependencies(self) -> list[str]:
+    def _check_app_updates_bg(self) -> None:
+        """Non-blocking GitHub Releases check (silent if offline)."""
+        try:
+            req = urllib.request.Request(
+                GITHUB_API_LATEST,
+                headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            tag = str(data.get("tag_name") or "").strip()
+            html_url = str(data.get("html_url") or GITHUB_RELEASES_URL).strip()
+            if tag and parse_semver(tag) > parse_semver(APP_VERSION):
+                self.log_queue.put(("update_available", (tag, html_url)))
+        except Exception:
+            pass
+
+    def _apply_app_update(self) -> None:
+        if self.busy:
+            return
+        if (ROOT / ".git").is_dir() and shutil.which("git"):
+            self._append_log("[Update] Pulling latest Wasteland Recomp changes (git pull --ff-only)...")
+            try:
+                res = subprocess.run(
+                    ["git", "-C", str(ROOT), "pull", "--ff-only"],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                if res.stdout.strip():
+                    self._append_log(res.stdout.strip())
+                if res.returncode == 0:
+                    self._append_log("[Update] Updated cleanly! Restart the launcher or click Rebuild if C++/SDK changed.")
+                    self.update_bar.pack_forget()
+                    self._refresh_status()
+                    return
+                if res.stderr.strip():
+                    self._append_log(res.stderr.strip())
+            except Exception as exc:
+                self._append_log(f"[Update] git pull failed: {exc}")
+        webbrowser.open(self.latest_release_url or GITHUB_RELEASES_URL)
+
+    def _check_dependencies(self, need_sdk_source: bool = False) -> list[str]:
         missing: list[str] = []
-        for cmd in ("git", "cmake", "ninja", "clang", "clang++", "pkg-config"):
+        req_cmds = ["cmake", "ninja", "clang++"]
+        if not IS_WINDOWS:
+            req_cmds.append("pkg-config")
+        if need_sdk_source:
+            req_cmds.extend(["git", "clang"])
+        for cmd in req_cmds:
             if shutil.which(cmd) is None:
                 missing.append(cmd)
-        if shutil.which("pkg-config"):
-            for lib in ("libavformat", "libavcodec", "libswresample", "libavutil", "openssl", "zlib"):
-                if subprocess.run(["pkg-config", "--exists", lib], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+        if not IS_WINDOWS and shutil.which("pkg-config"):
+            libs = ["libavformat", "libavcodec", "libswresample", "libavutil", "openssl", "zlib"]
+            if need_sdk_source:
+                libs.extend(["x11-xcb", "wayland-client"])
+            for lib in libs:
+                if subprocess.run(
+                    ["pkg-config", "--exists", lib],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                ).returncode != 0:
                     missing.append(f"{lib}-dev")
         return missing
 
@@ -487,24 +732,28 @@ class ThawLauncher(tk.Tk):
             messagebox.showwarning("THAW Setup", self._t("err_no_iso"))
             return
 
-        missing = self._check_dependencies()
+        need_sdk_source = bool(self.build_sdk_from_source_var.get())
+        missing = self._check_dependencies(need_sdk_source=need_sdk_source)
         if missing:
+            if IS_WINDOWS:
+                install_hint = "Install Visual Studio 2022 (C++ Desktop), CMake, Ninja, and Vulkan SDK."
+            else:
+                distro, cmd = detect_linux_distro()
+                install_hint = f"Detected OS: {distro}\nRun:\n  {cmd}"
             msg = (
                 "Missing required system packages:\n  - " + "\n  - ".join(missing) + "\n\n"
-                "Fedora:\n  sudo dnf install git cmake ninja-build clang python3 pkgconf-pkg-config ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel SDL3-devel\n\n"
-                "Ubuntu/Debian:\n  sudo apt install git cmake ninja-build clang python3 pkg-config libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libssl-dev zlib1g-dev libvulkan-dev\n\n"
-                "Arch:\n  sudo pacman -S git cmake ninja clang python pkgconf ffmpeg openssl zlib vulkan-icd-loader"
+                + install_hint
             )
             self._append_log(msg)
             messagebox.showerror(self._t("err_deps_title"), msg)
             return
 
         self.busy = True
-        self.lbl_progress.configure(fg=ACCENT)
+        self.lbl_progress.configure(fg=ACCENT_HOVER)
         self._refresh_status()
         threading.Thread(
             target=self._run_setup_worker,
-            args=(iso_candidate, force_rebuild),
+            args=(iso_candidate, force_rebuild, need_sdk_source),
             daemon=True,
         ).start()
 
@@ -527,7 +776,157 @@ class ThawLauncher(tk.Tk):
         if rc != 0:
             raise RuntimeError(f"Command failed (exit {rc}): {' '.join(cmd[:3])}")
 
-    def _run_setup_worker(self, iso_path: Path, force_rebuild: bool) -> None:
+    def _verify_sdk_executable(self) -> bool:
+        """Smoke-test that the installed rexglue binary actually executes on this OS/glibc."""
+        rexglue_bin = SDK_PREFIX / "bin" / ("rexglue.exe" if IS_WINDOWS else "rexglue")
+        native_lib = SDK_PREFIX / "lib" / ("rexgpu-nativerd.dll" if IS_WINDOWS else "librexgpu-nativerd.so")
+        if not rexglue_bin.is_file() or not native_lib.is_file():
+            return False
+        try:
+            env = os.environ.copy()
+            if not IS_WINDOWS:
+                prev = env.get("LD_LIBRARY_PATH", "")
+                env["LD_LIBRARY_PATH"] = f"{SDK_PREFIX / 'lib'}:{prev}" if prev else str(SDK_PREFIX / "lib")
+            res = subprocess.run(
+                [str(rexglue_bin), "--help"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                timeout=10,
+            )
+            return res.returncode in (0, 1)
+        except Exception:
+            return False
+
+    def _try_download_prebuilt_sdk(self) -> bool:
+        """Download & verify prebuilt ReXGlue SDK from GitHub Releases. Returns True on success."""
+        self.log_queue.put(("progress", (None, f"[2/3] Checking GitHub Releases for {SDK_ASSET_NAME}...")))
+        try:
+            req = urllib.request.Request(
+                GITHUB_API_LATEST,
+                headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                release = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        except Exception as exc:
+            self.log_queue.put(("log", f"[2/3] Prebuilt SDK lookup skipped ({exc})."))
+            return False
+
+        assets = {a.get("name", ""): a.get("browser_download_url", "") for a in release.get("assets", [])}
+        archive_url = assets.get(SDK_ASSET_NAME)
+        if not archive_url:
+            self.log_queue.put(("log", f"[2/3] No prebuilt '{SDK_ASSET_NAME}' attached to latest release yet."))
+            return False
+
+        sha_url = assets.get(f"{SDK_ASSET_NAME}.sha256")
+        expected_sha = ""
+        if sha_url:
+            try:
+                req = urllib.request.Request(sha_url, headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    expected_sha = resp.read().decode("utf-8", errors="ignore").strip().split()[0].lower()
+            except Exception:
+                expected_sha = ""
+
+        with tempfile.TemporaryDirectory(prefix="thaw_sdk_dl_") as tmp:
+            archive_path = Path(tmp) / SDK_ASSET_NAME
+            self.log_queue.put(("log", f"[2/3] Downloading prebuilt SDK: {archive_url}"))
+            try:
+                req = urllib.request.Request(
+                    archive_url,
+                    headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
+                )
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    total = int(resp.headers.get("Content-Length") or 0)
+                    done = 0
+                    h = hashlib.sha256()
+                    with archive_path.open("wb") as out:
+                        while True:
+                            chunk = resp.read(256 * 1024)
+                            if not chunk:
+                                break
+                            out.write(chunk)
+                            h.update(chunk)
+                            done += len(chunk)
+                            if total > 0:
+                                pct = done * 100.0 / total
+                                self.log_queue.put((
+                                    "progress",
+                                    (pct, f"[2/3] Downloading SDK: {pct:.0f}% ({done / 1048576:.1f}/{total / 1048576:.1f} MB)"),
+                                ))
+                actual_sha = h.hexdigest().lower()
+                if expected_sha and actual_sha != expected_sha:
+                    self.log_queue.put(("log", f"[2/3] SHA-256 mismatch (expected {expected_sha[:12]}, got {actual_sha[:12]})."))
+                    return False
+
+                self.log_queue.put(("progress", (None, "[2/3] Extracting prebuilt ReXGlue SDK...")))
+                stage = Path(tmp) / "extracted"
+                stage.mkdir(parents=True, exist_ok=True)
+                if archive_path.suffix == ".zip":
+                    with zipfile.ZipFile(archive_path, "r") as zf:
+                        zf.extractall(stage)
+                else:
+                    with tarfile.open(archive_path, "r:*") as tf:
+                        tf.extractall(stage)
+
+                if SDK_PREFIX.exists():
+                    shutil.rmtree(SDK_PREFIX, ignore_errors=True)
+                SDK_PREFIX.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(stage), str(SDK_PREFIX))
+
+                if not SDK_VERSION_FILE.is_file():
+                    SDK_VERSION_FILE.write_text(f"{compute_sdk_fingerprint()}\n", encoding="utf-8")
+
+                if not self._verify_sdk_executable():
+                    self.log_queue.put(("log", "[2/3] Prebuilt SDK incompatible with this system's glibc/libs; falling back to source build."))
+                    return False
+
+                self.log_queue.put(("log", "[2/3] Prebuilt ReXGlue SDK installed and verified!"))
+                return True
+            except Exception as exc:
+                self.log_queue.put(("log", f"[2/3] Prebuilt SDK download failed ({exc}); falling back to source build."))
+                return False
+
+    def _build_sdk_from_source(self) -> None:
+        self.log_queue.put(("progress", (None, "[2/3] Building ReXGlue Native Vulkan SDK from source (one-time, ~2-4 min)...")))
+        (ROOT / ".sdk_src").mkdir(parents=True, exist_ok=True)
+        if not (SDK_SRC / ".git").is_dir():
+            self._run_cmd(["git", "clone", SDK_REPO, str(SDK_SRC)])
+        self._run_cmd(["git", "-C", str(SDK_SRC), "checkout", "--force", SDK_COMMIT])
+        self._run_cmd(["git", "-C", str(SDK_SRC), "reset", "--hard", SDK_COMMIT])
+        self._run_cmd(["git", "-C", str(SDK_SRC), "clean", "-fd", "--exclude=build", "--exclude=out"])
+        self._run_cmd(["git", "-C", str(SDK_SRC), "submodule", "update", "--init", "--recursive"])
+        self._run_cmd(["git", "-C", str(SDK_SRC), "apply", str(SDK_PATCH_PATH)])
+
+        self._run_cmd([
+            "cmake", "-S", str(SDK_SRC), "-B", str(SDK_SRC / "build"), "-G", "Ninja",
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+            "-DCMAKE_C_COMPILER=clang",
+            "-DCMAKE_CXX_COMPILER=clang++",
+            "-DCMAKE_CXX_FLAGS=-mssse3 -msse4.1 -Wno-nontrivial-memcall -Wno-unused-parameter -Wno-pessimizing-move -Wno-reorder-ctor -Wno-ignored-qualifiers -Wno-bitwise-op-parentheses",
+            f"-DCMAKE_INSTALL_PREFIX={SDK_PREFIX}",
+        ])
+        self._run_cmd(["cmake", "--build", str(SDK_SRC / "build"), f"-j{os.cpu_count() or 4}"])
+        self._run_cmd(["cmake", "--install", str(SDK_SRC / "build"), "--prefix", str(SDK_PREFIX)])
+
+        bin_dir = SDK_PREFIX / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        for cand in (SDK_SRC / "out" / PLATFORM_ID / "rexgluerd", SDK_SRC / "out" / PLATFORM_ID / "rexglue"):
+            if cand.is_file():
+                shutil.copy2(cand, bin_dir / "rexglue")
+                os.chmod(bin_dir / "rexglue", 0o755)
+                break
+
+        lib_dir = SDK_PREFIX / "lib"
+        lib_dir.mkdir(parents=True, exist_ok=True)
+        for so in ("librexgpu-nativerd.so", "librexgpu-xenosrd.so", "librexruntimerd.so", "libTracyClientrd.so"):
+            for cand in (SDK_SRC / "out" / PLATFORM_ID / so, SDK_PREFIX / "lib64" / so):
+                if cand.is_file():
+                    shutil.copy2(cand, lib_dir / so)
+                    break
+        SDK_VERSION_FILE.write_text(f"{compute_sdk_fingerprint()}\n", encoding="utf-8")
+
+    def _run_setup_worker(self, iso_path: Path, force_rebuild: bool, build_sdk_from_source: bool = False) -> None:
         try:
             s1, s2, s3 = self._is_ready()
 
@@ -569,71 +968,54 @@ class ThawLauncher(tk.Tk):
                 self.log_queue.put(("log", "[1/3] Verification PASSED! You can now delete/archive the .iso file."))
                 self.log_queue.put(("badge", (1, "done")))
 
-            # ---- Step 2: Build Patched ReXGlue SDK ----
+            # ---- Step 2: ReXGlue Native Vulkan SDK (Prebuilt from Releases or Build from Source) ----
             if force_rebuild or not s2:
                 self.log_queue.put(("badge", (2, "running")))
-                self.log_queue.put(("progress", (None, "[2/3] Building ReXGlue Native Vulkan SDK (one-time, ~2-4 min)...")))
-                (ROOT / ".sdk_src").mkdir(parents=True, exist_ok=True)
-                if not (SDK_SRC / ".git").is_dir():
-                    self._run_cmd(["git", "clone", SDK_REPO, str(SDK_SRC)])
-                self._run_cmd(["git", "-C", str(SDK_SRC), "checkout", "--force", SDK_COMMIT])
-                self._run_cmd(["git", "-C", str(SDK_SRC), "reset", "--hard", SDK_COMMIT])
-                self._run_cmd(["git", "-C", str(SDK_SRC), "clean", "-fd", "--exclude=build", "--exclude=out"])
-                self._run_cmd(["git", "-C", str(SDK_SRC), "submodule", "update", "--init", "--recursive"])
-                self._run_cmd(["git", "-C", str(SDK_SRC), "apply", str(ROOT / "sdk_patch" / "thaw-sdk-full.patch")])
-
-                self._run_cmd([
-                    "cmake", "-S", str(SDK_SRC), "-B", str(SDK_SRC / "build"), "-G", "Ninja",
-                    "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
-                    "-DCMAKE_C_COMPILER=clang",
-                    "-DCMAKE_CXX_COMPILER=clang++",
-                    "-DCMAKE_CXX_FLAGS=-mssse3 -msse4.1 -Wno-nontrivial-memcall -Wno-unused-parameter -Wno-pessimizing-move -Wno-reorder-ctor -Wno-ignored-qualifiers -Wno-bitwise-op-parentheses",
-                    f"-DCMAKE_INSTALL_PREFIX={SDK_PREFIX}",
-                ])
-                self._run_cmd(["cmake", "--build", str(SDK_SRC / "build"), f"-j{os.cpu_count() or 4}"])
-                self._run_cmd(["cmake", "--install", str(SDK_SRC / "build"), "--prefix", str(SDK_PREFIX)])
-
-                bin_dir = SDK_PREFIX / "bin"
-                bin_dir.mkdir(parents=True, exist_ok=True)
-                for cand in (SDK_SRC / "out" / "linux-amd64" / "rexgluerd", SDK_SRC / "out" / "linux-amd64" / "rexglue"):
-                    if cand.is_file():
-                        shutil.copy2(cand, bin_dir / "rexglue")
-                        os.chmod(bin_dir / "rexglue", 0o755)
-                        break
-
-                lib_dir = SDK_PREFIX / "lib"
-                lib_dir.mkdir(parents=True, exist_ok=True)
-                for so in ("librexgpu-nativerd.so", "librexgpu-xenosrd.so", "librexruntimerd.so", "libTracyClientrd.so"):
-                    for cand in (SDK_SRC / "out" / "linux-amd64" / so, SDK_PREFIX / "lib64" / so):
-                        if cand.is_file():
-                            shutil.copy2(cand, lib_dir / so)
-                            break
+                sdk_ok = False
+                if not build_sdk_from_source:
+                    sdk_ok = self._try_download_prebuilt_sdk()
+                if not sdk_ok:
+                    missing_src = self._check_dependencies(need_sdk_source=True)
+                    if missing_src:
+                        raise RuntimeError(
+                            "Prebuilt SDK unavailable and source build requires: " + ", ".join(missing_src)
+                        )
+                    self._build_sdk_from_source()
                 self.log_queue.put(("badge", (2, "done")))
 
             # ---- Step 3: Recompile default.xex, Patch & Build THAW ----
             if force_rebuild or not s3:
                 self.log_queue.put(("badge", (3, "running")))
                 self.log_queue.put(("progress", (None, "[3/3] Recompiling default.xex & building THAW...")))
+                rexglue_bin = SDK_PREFIX / "bin" / ("rexglue.exe" if IS_WINDOWS else "rexglue")
                 if not (ROOT / "thaw_rexglue" / "generated" / "default" / "sources.cmake").is_file():
-                    self._run_cmd([str(SDK_PREFIX / "bin" / "rexglue"), "codegen", str(ROOT / "thaw_rexglue" / "thaw_manifest.toml")])
+                    self._run_cmd([str(rexglue_bin), "codegen", str(ROOT / "thaw_rexglue" / "thaw_manifest.toml")])
                 self._run_cmd([
                     sys.executable,
                     str(ROOT / "thaw_rexglue" / "apply_recomp_patches.py"),
                     str(ROOT / "thaw_rexglue" / "generated" / "default"),
                 ])
-                self._run_cmd([
+                cmake_cfg = [
                     "cmake", "-S", str(ROOT / "thaw_rexglue"), "-B", str(THAW_BUILD), "-G", "Ninja",
                     "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
-                    "-DCMAKE_CXX_COMPILER=clang++",
-                    "-DCMAKE_CXX_FLAGS=-mssse3 -msse4.1",
                     f"-DCMAKE_PREFIX_PATH={SDK_PREFIX}",
-                ])
+                ]
+                if not IS_WINDOWS:
+                    cmake_cfg.extend([
+                        "-DCMAKE_CXX_COMPILER=clang++",
+                        "-DCMAKE_CXX_FLAGS=-mssse3 -msse4.1",
+                    ])
+                self._run_cmd(cmake_cfg)
                 self._run_cmd(["cmake", "--build", str(THAW_BUILD), f"-j{os.cpu_count() or 4}"])
-                for so in (SDK_PREFIX / "lib").glob("*.so"):
-                    dst = THAW_BUILD / so.name
-                    if dst.exists() or dst.is_symlink():
-                        dst.unlink()
-                    dst.symlink_to(so)
+                if IS_WINDOWS:
+                    for dll in (SDK_PREFIX / "lib").glob("*.dll"):
+                        shutil.copy2(dll, THAW_BUILD / dll.name)
+                else:
+                    for so in (SDK_PREFIX / "lib").glob("*.so"):
+                        dst = THAW_BUILD / so.name
+                        if dst.exists() or dst.is_symlink():
+                            dst.unlink()
+                        dst.symlink_to(so)
                 self.log_queue.put(("badge", (3, "done")))
 
             self.log_queue.put(("done", (True, "")))

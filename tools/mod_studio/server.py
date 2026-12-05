@@ -38,6 +38,7 @@ import board_manager as bm
 import music_manager as mm
 import hud_manager as hm
 import world_manager as wm
+import skater_manager as sm
 
 MODS_TEX_DIR = ve.MODS_TEX_DIR
 MODS_TEX_SRC_DIR = ve.MODS_TEX_SRC_DIR
@@ -125,6 +126,14 @@ class ModStudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _send_bytes(self, data: bytes, content_type: str, cache: str = "no-store") -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(data)
+
     def _send_file(self, path: Path, content_type: str | None = None, download_name: str | None = None) -> None:
         if not path.is_file():
             self._send_json({"error": "Not found"}, status=404)
@@ -206,6 +215,25 @@ class ModStudioHandler(BaseHTTPRequestHandler):
 
             if path == "/api/music":
                 self._send_json(mm.list_tracks())
+                return
+
+            if path == "/api/skaters":
+                skaters = sm.discover_skaters()
+                self._send_json({
+                    "skaters": skaters,
+                    "count": len(skaters),
+                    "folder": "mods/skaters/",
+                })
+                return
+
+            if path.startswith("/api/skaters/portrait/") and path.endswith(".png"):
+                sid = path[len("/api/skaters/portrait/") : -len(".png")].strip("/")
+                try:
+                    png_bytes = sm.get_portrait_png_bytes(sid)
+                except KeyError:
+                    self._send_json({"error": "Skater not found"}, status=404)
+                    return
+                self._send_bytes(png_bytes, "image/png", cache="no-store")
                 return
 
             if path.startswith("/api/music/file/"):
@@ -426,6 +454,75 @@ class ModStudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "removed": sorted(set(removed))})
                 return
 
+            if path.startswith("/api/npc/") and path.endswith("/install-wpc"):
+                npc_id = path[len("/api/npc/") : -len("/install-wpc")]
+                item = ve.find_catalog_item(npc_id)
+                if not item:
+                    self._send_json({"error": f"Unknown NPC: {npc_id}"}, status=404)
+                    return
+
+                payload = json.loads(self._read_body().decode("utf-8") or "{}")
+                skater_folder = str(payload.get("skater_dir") or "").strip()
+                if not skater_folder:
+                    self._send_json({"error": "Missing skater_dir"}, status=400)
+                    return
+
+                # Resolve against mods/skaters/
+                skaters = sm.discover_skaters()
+                matched = None
+                for sk in skaters:
+                    if (
+                        sk.get("id") == skater_folder
+                        or sk.get("rel_dir") == skater_folder
+                        or sk.get("folder") == skater_folder
+                    ):
+                        matched = sk
+                        break
+                if not matched:
+                    self._send_json({"error": f"Skater not found in mods/skaters/: {skater_folder}"}, status=404)
+                    return
+
+                from npc_convert import NPC_PRESETS
+
+                target_skins: list[str] = []
+                hide_skins: list[str] = []
+                keep_skins: list[str] = []
+                hide_global = False
+                hide_other_parts = False
+
+                preset_key = item.get("preset")
+                if preset_key and preset_key in NPC_PRESETS:
+                    p = NPC_PRESETS[preset_key]
+                    target_skins = list(p.get("target_skins", []))
+                    hide_skins = list(p.get("hide_skins", []))
+                    keep_skins = list(p.get("keep_skins", []))
+                    hide_global = bool(p.get("hide_global", False))
+                    hide_other_parts = bool(p.get("hide_other_parts", False))
+                else:
+                    preview = ve.extract_vanilla_npc_preview(npc_id)
+                    target_skins = [preview["skin_checksum"]]
+
+                rel_dir = matched.get("rel_dir") or matched.get("folder")
+                wpc_rel = f"mods/skaters/{rel_dir}"
+                mf = ve.get_active_manifest()
+                npcs_list = [e for e in mf.get("npcs", []) if e.get("id") != npc_id]
+                new_entry = {
+                    "id": npc_id,
+                    "target_skins": target_skins,
+                    "hide_skins": hide_skins,
+                    "keep_skins": keep_skins,
+                    "hide_global": hide_global,
+                    "hide_other_parts": hide_other_parts,
+                    "wpc_dir": wpc_rel,
+                    "wpc_id": matched.get("id", ""),
+                    "wpc_name": matched.get("display_name") or rel_dir,
+                }
+                npcs_list.append(new_entry)
+                mf["npcs"] = npcs_list
+                ve.save_manifest(mf)
+                self._send_json({"ok": True, "entry": new_entry})
+                return
+
             if path.startswith("/api/npc/") and path.endswith("/install-model"):
                 npc_id = path[len("/api/npc/") : -len("/install-model")]
                 item = ve.find_catalog_item(npc_id)
@@ -435,7 +532,33 @@ class ModStudioHandler(BaseHTTPRequestHandler):
 
                 body = self._read_body()
                 if not body:
-                    self._send_json({"error": "Empty GLB upload"}, status=400)
+                    self._send_json({"error": "Empty upload"}, status=400)
+                    return
+
+                # Auto-detect reTHAWed skater .zip package (PK\x03\x04) containing .skin.wpc + .tex.wpc
+                if body[:4] == b"PK\x03\x04":
+                    UPLOAD_WORK_DIR.mkdir(parents=True, exist_ok=True)
+                    zip_path = UPLOAD_WORK_DIR / f"{npc_id}_rethawed.zip"
+                    zip_path.write_bytes(body)
+                    cmd = [
+                        sys.executable,
+                        str(TOOLS_DIR / "rethawed_import.py"),
+                        "--src", str(zip_path),
+                        "--id", npc_id,
+                    ]
+                    if item.get("preset"):
+                        cmd.extend(["--preset", item["preset"]])
+                    proc = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=180)
+                    if proc.returncode != 0:
+                        self._send_json({
+                            "error": f"rethawed_import.py failed:\n{proc.stderr}\n{proc.stdout}"
+                        }, status=500)
+                        return
+                    try:
+                        result_obj = json.loads(proc.stdout.strip().splitlines()[-1] if proc.stdout.strip().startswith("{") is False else proc.stdout)
+                    except Exception:
+                        result_obj = {"raw": proc.stdout}
+                    self._send_json({"ok": True, "result": result_obj})
                     return
 
                 height_in = float(qs.get("height", [str(item["default_height_in"])])[0])
@@ -583,6 +706,29 @@ class ModStudioHandler(BaseHTTPRequestHandler):
                 self._send_json(res)
                 return
 
+            if path == "/api/skaters/upload":
+                fname = qs.get("filename", ["skater.zip"])[0]
+                body = self._read_body()
+                if not body:
+                    self._send_json({"error": "Archivo .zip vacío"}, status=400)
+                    return
+                try:
+                    res = sm.install_skater_zip(body, fname)
+                    self._send_json(res)
+                except ValueError as ve_err:
+                    self._send_json({"error": str(ve_err)}, status=400)
+                return
+
+            if path == "/api/skaters/sync":
+                res = sm.sync_roster()
+                self._send_json(res)
+                return
+
+            if path == "/api/skaters/restore":
+                res = sm.restore_vanilla()
+                self._send_json(res)
+                return
+
             if path.startswith("/api/boards/override/"):
                 bid = path[len("/api/boards/override/") :].lower().strip("/")
                 body = self._read_body()
@@ -614,9 +760,13 @@ class ModStudioHandler(BaseHTTPRequestHandler):
                 if MODS_TEX_SRC_DIR.is_dir():
                     for p in list(MODS_TEX_SRC_DIR.glob("*.png")):
                         p.unlink()
-                # 3. Restore all modded skateboard graphics & HUD sprites
+                # 3. Restore all modded skateboard graphics, HUD sprites & custom skaters
                 restored_boards = bm.restore_all_boards()
                 restored_hud = hm.restore_all_hud()
+                try:
+                    sm.restore_vanilla()
+                except Exception:
+                    pass
                 self._send_json({"ok": True, "removed_textures": removed_tex, "restored_boards": restored_boards, "restored_hud": restored_hud})
                 return
 
@@ -650,6 +800,15 @@ class ModStudioHandler(BaseHTTPRequestHandler):
                 fname = path[len("/api/music/file/"):]
                 res = mm.delete_track(fname)
                 self._send_json(res)
+                return
+
+            if path.startswith("/api/skaters/"):
+                sid = path[len("/api/skaters/"):].strip("/")
+                try:
+                    res = sm.delete_skater(sid)
+                    self._send_json(res)
+                except KeyError:
+                    self._send_json({"error": "Skater not found"}, status=404)
                 return
 
             if path.startswith("/api/boards/override/"):

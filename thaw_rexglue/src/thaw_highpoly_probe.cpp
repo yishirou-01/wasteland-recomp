@@ -17,6 +17,7 @@
 #include <rex/system/xmemory.h>
 #include "thaw_highpoly_pipeline.h"
 #define STB_IMAGE_IMPLEMENTATION
+#include "thaw_custom_skaters.h"
 #include "thaw_npc_registry.h"
 #include "thaw_black_frame_detector.h"
 
@@ -222,6 +223,9 @@ void __imp__sub_821B2468(PPCContext& ctx, uint8_t* base);
 void __imp__sub_8216B6B8(PPCContext& ctx, uint8_t* base);
 void __imp__sub_821B4480(PPCContext& ctx, uint8_t* base);
 void __imp__sub_821B39F8(PPCContext& ctx, uint8_t* base);
+void __imp__sub_82245BA8(PPCContext& ctx, uint8_t* base);
+void __imp__sub_822337D8(PPCContext& ctx, uint8_t* base);
+void __imp__sub_822245F8(PPCContext& ctx, uint8_t* base);
 void sub_822EA190(PPCContext& ctx, uint8_t* base);
 void sub_822EEAE0(PPCContext& ctx, uint8_t* base);
 void sub_822E2428(PPCContext& ctx, uint8_t* base);
@@ -284,6 +288,7 @@ extern "C" void sub_8216B6B8(PPCContext& ctx, uint8_t* base) {
   const uint32_t sscene = ReadU32(base, cscene + 160);
   if (sscene) {
     thaw::npc::Registry().RegisterLoadedSkin(base, filename, key16, cscene, tex_dict, sscene);
+    thaw::custom_skaters::Manager().RegisterSkinInfo(sscene, filename, key16);
     if (REXCVAR_GET(npc_probe)) {
       std::lock_guard<std::mutex> lk(g_npc_probe_mutex);
       if (g_npc_probe_sscene_map.size() < 2048) {
@@ -297,6 +302,59 @@ extern "C" void sub_8216B6B8(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+}
+
+// Hook CPlayerProfileManager::GetSkaterProfile(this [r3], uint32_t name_crc [r4])
+// Passthrough: live sync is now read directly from CPlayerProfileManager::mp_current_profile[0].
+extern "C" void sub_822245F8(PPCContext& ctx, uint8_t* base) {
+  __imp__sub_822245F8(ctx, base);
+}
+
+// Hook CPlayerProfile::SetProfile(CPlayerProfile* this [r3], CStruct* pMasterSkaterStruct [r4])
+// Called every time ANY skater is selected in Select Skater or loaded into a level.
+extern "C" void sub_822337D8(PPCContext& ctx, uint8_t* base) {
+  const uint32_t p_struct = ctx.r4.u32;
+  if (p_struct && GuestRangeReadable(p_struct, 8)) {
+    uint32_t comp = ReadU32(base, p_struct + 4u);
+    for (int guard = 0; guard < 64 && comp && GuestRangeReadable(comp, 16); ++guard) {
+      const uint32_t key = ReadU32(base, comp + 4u);
+      const uint32_t val = ReadU32(base, comp + 8u);
+      if (key == 0xA1DC81F9u && val != 0u) {
+        thaw::custom_skaters::Manager().OnGameSelectSkater(val);
+        break;
+      }
+      comp = ReadU32(base, comp + 12u);
+    }
+  }
+  __imp__sub_822337D8(ctx, base);
+}
+
+// Hook ScriptSelectCurrentSkater(CStruct* pParams, CScript* pScript)
+// Pure read-only CStruct walk (zero guest calls / zero stack mutation) to sync
+// native Select Skater portrait bar selections with independent reTHAWed custom skaters.
+extern "C" void sub_82245BA8(PPCContext& ctx, uint8_t* base) {
+  const uint32_t p_params = ctx.r3.u32;
+  static std::atomic<uint32_t> s_sel_logs{0};
+  if (p_params && GuestRangeReadable(p_params, 8)) {
+    uint32_t comp = ReadU32(base, p_params + 4u);
+    for (int guard = 0; guard < 64 && comp && GuestRangeReadable(comp, 16); ++guard) {
+      const uint8_t type = (*(base + comp + 1u)) & 0x7Fu;
+      const uint32_t key = ReadU32(base, comp + 4u);
+      const uint32_t val = ReadU32(base, comp + 8u);
+      if (s_sel_logs.load(std::memory_order_relaxed) < 40u) {
+        s_sel_logs.fetch_add(1u, std::memory_order_relaxed);
+        REXLOG_CAT_WARN(::rex::log::core(),
+                        "[CUSTOM-SKATER-PARAM] sub_82245BA8 comp#{} type={} key={:#010x} val={:#010x}",
+                        guard, type, key, val);
+      }
+      if (key == 0xA1DC81F9u && val != 0u) {
+        thaw::custom_skaters::Manager().OnGameSelectSkater(val);
+        break;
+      }
+      comp = ReadU32(base, comp + 12u);
+    }
+  }
+  __imp__sub_82245BA8(ctx, base);
 }
 
 // Universal sMaterial::GetTexture(smat, pass_idx, tex_dict) -> sTexture*
@@ -612,6 +670,45 @@ void WriteGuestVSConstant4(PPCContext& ctx,
   ctx.lr = saved_lr;
 }
 
+bool TryDispatchCustomSkaterDraw(PPCContext& ctx,
+                                 uint8_t* base,
+                                 uint32_t chunk_ptr,
+                                 uint32_t inst_sscene,
+                                 uint32_t pal_addr,
+                                 uint32_t pal_bones,
+                                 uint64_t current_frame,
+                                 bool is_world_pass) {
+  uint32_t native_token = 0;
+  if (!thaw::custom_skaters::Manager().TryPreparePlayer0Draw(
+          chunk_ptr, inst_sscene, pal_addr, pal_bones, current_frame, base, native_token)) {
+    return false;
+  }
+  if (native_token != 0u) {
+    const uint32_t d3d_dev =
+        GuestRangeReadable(0x825D5D20, 4) ? ReadU32(base, 0x825D5D20) : 0u;
+    if (d3d_dev != 0u) {
+      const uint64_t saved_lr = ctx.lr;
+      WriteGuestVSConstant4(ctx, base, d3d_dev,
+                            rex::graphics::kNativeSkinnedDrawConstantReg,
+                            rex::graphics::kNativeSkinnedDrawMagic,
+                            native_token, 0u, 0u);
+      ctx.r3.u64 = chunk_ptr;
+      ctx.lr = saved_lr;
+      if (is_world_pass) {
+        __imp__sub_821B5488(ctx, base);
+      } else {
+        __imp__sub_821B50F0(ctx, base);
+      }
+      WriteGuestVSConstant4(ctx, base, d3d_dev,
+                            rex::graphics::kNativeSkinnedDrawConstantReg,
+                            0u, 0u, 0u, 0u);
+      ctx.r3.u64 = chunk_ptr;
+      ctx.lr = saved_lr;
+    }
+  }
+  return true;
+}
+
 bool DispatchNpcDrawGroups(PPCContext& ctx,
                            uint8_t* base,
                            uint32_t chunk_ptr,
@@ -890,17 +987,34 @@ bool TryDispatchPlayerNativeGpuDraw(PPCContext& ctx,
 }  // namespace
 
 bool HighpolyProbe_TryHandleWorldChunk(PPCContext& ctx, uint8_t* base) {
-  if (!REXCVAR_GET(npc_enable)) return false;
+  const uint64_t current_frame = g_global_frame_index.load(std::memory_order_relaxed);
+  static thread_local uint64_t s_last_sync_frame = UINT64_MAX;
+  if (s_last_sync_frame != current_frame) {
+    s_last_sync_frame = current_frame;
+    thaw::custom_skaters::Manager().SyncFromLiveProfile(base);
+    if (REXCVAR_GET(npc_enable)) {
+      thaw::npc::Registry().EnsureInitialized();
+    }
+  }
+  const bool skater_active = thaw::custom_skaters::Manager().IsActive();
+  const bool npc_active = REXCVAR_GET(npc_enable) && thaw::npc::Registry().HasActiveNpcs();
+  if (!skater_active && !npc_active) return false;
+
   const uint32_t chunk_ptr = ctx.r3.u32;
   if (!chunk_ptr || !GuestRangeReadable(chunk_ptr, 128)) return false;
   uint32_t inst_sscene = 0, inst_cmodel = 0, pal_addr = 0, pal_bones = 0;
   if (!thaw::npc::Registry().LookupChunkLiveContext(base, chunk_ptr, inst_sscene, inst_cmodel, pal_addr, pal_bones)) {
-    return thaw::npc::Registry().IsChunkHiddenWithoutPalette(chunk_ptr);
+    return npc_active && thaw::npc::Registry().IsChunkHiddenWithoutPalette(chunk_ptr);
   }
-  uint32_t p0 = 0, p_cm = 0, p_sk = 0;
-  const bool is_p0 = ResolvePlayer0Ownership(base, p0, p_cm, p_sk) && p_cm && (inst_cmodel == p_cm);
-  if (is_p0) return false;
-  const uint64_t current_frame = g_global_frame_index.load(std::memory_order_relaxed);
+  if (skater_active) {
+    uint32_t p0 = 0, p_cm = 0, p_sk = 0;
+    const bool is_p0 = ResolvePlayer0Ownership(base, p0, p_cm, p_sk) && p_cm && (inst_cmodel == p_cm);
+    if (is_p0 && TryDispatchCustomSkaterDraw(ctx, base, chunk_ptr, inst_sscene,
+                                             pal_addr, pal_bones, current_frame, /*is_world_pass=*/true)) {
+      return true;
+    }
+  }
+  if (!npc_active) return false;
   return DispatchNpcDrawGroups(ctx, base, chunk_ptr, inst_sscene, inst_cmodel,
                                pal_addr, pal_bones, current_frame, /*is_world_pass=*/true);
 }
@@ -910,32 +1024,35 @@ extern "C" void sub_821B50F0(PPCContext& ctx, uint8_t* base) {
   const uint32_t chunk_ptr = ctx.r3.u32;
   const uint64_t current_frame = g_global_frame_index.load(std::memory_order_relaxed);
 
+  // Fast path: avoid 3 heap std::string copies per character draw when legacy highpoly is off.
   const bool enable = REXCVAR_GET(highpoly_enable);
-  const std::string part = REXCVAR_GET(highpoly_part);
-  const std::string parts = REXCVAR_GET(highpoly_parts);
-  const std::string stage = REXCVAR_GET(highpoly_stage);
-
   static bool s_first_init = true;
-  if (s_first_init) {
-    s_first_init = false;
-    thaw::highpoly::InitPipeline(enable, part, parts, stage);
-  } else if (enable != thaw::highpoly::g_highpoly_active ||
-             part != thaw::highpoly::g_current_part_name ||
-             parts != thaw::highpoly::g_current_parts_spec ||
-             stage != thaw::highpoly::g_current_stage ||
-             thaw::highpoly::g_pipeline_needs_reload.load(std::memory_order_acquire)) {
-    REXLOG_CAT_INFO(::rex::log::core(),
-                    "[HIGHPOLY-CVAR] Pipeline reload/hot-switch: enable={}->{} part='{}'->'{}' parts='{}'->'{}' stage='{}'->'{}'",
-                    thaw::highpoly::g_highpoly_active, enable,
-                    thaw::highpoly::g_current_part_name, part,
-                    thaw::highpoly::g_current_parts_spec, parts,
-                    thaw::highpoly::g_current_stage, stage);
-    thaw::highpoly::InvalidateChunkCache(true);
-    {
-      std::lock_guard<std::mutex> lk(g_char_state_mutex);
-      g_inst_state_map.clear();
+  if (s_first_init || enable || thaw::highpoly::g_highpoly_active ||
+      thaw::highpoly::g_pipeline_needs_reload.load(std::memory_order_relaxed)) {
+    const std::string part = REXCVAR_GET(highpoly_part);
+    const std::string parts = REXCVAR_GET(highpoly_parts);
+    const std::string stage = REXCVAR_GET(highpoly_stage);
+    if (s_first_init) {
+      s_first_init = false;
+      thaw::highpoly::InitPipeline(enable, part, parts, stage);
+    } else if (enable != thaw::highpoly::g_highpoly_active ||
+               part != thaw::highpoly::g_current_part_name ||
+               parts != thaw::highpoly::g_current_parts_spec ||
+               stage != thaw::highpoly::g_current_stage ||
+               thaw::highpoly::g_pipeline_needs_reload.load(std::memory_order_acquire)) {
+      REXLOG_CAT_INFO(::rex::log::core(),
+                      "[HIGHPOLY-CVAR] Pipeline reload/hot-switch: enable={}->{} part='{}'->'{}' parts='{}'->'{}' stage='{}'->'{}'",
+                      thaw::highpoly::g_highpoly_active, enable,
+                      thaw::highpoly::g_current_part_name, part,
+                      thaw::highpoly::g_current_parts_spec, parts,
+                      thaw::highpoly::g_current_stage, stage);
+      thaw::highpoly::InvalidateChunkCache(true);
+      {
+        std::lock_guard<std::mutex> lk(g_char_state_mutex);
+        g_inst_state_map.clear();
+      }
+      thaw::highpoly::InitPipeline(enable, part, parts, stage);
     }
-    thaw::highpoly::InitPipeline(enable, part, parts, stage);
   }
 
   uint32_t batch_descs[thaw::highpoly::MAX_BATCHES_PER_SUBMESH];
@@ -976,14 +1093,39 @@ extern "C" void sub_821B50F0(PPCContext& ctx, uint8_t* base) {
     }
   }
 
-  if (REXCVAR_GET(npc_enable) && chunk_ptr && GuestRangeReadable(chunk_ptr, 128)) {
+  static thread_local uint64_t s_last_char_sync_frame = UINT64_MAX;
+  if (s_last_char_sync_frame != current_frame) {
+    s_last_char_sync_frame = current_frame;
+    thaw::custom_skaters::Manager().SyncFromLiveProfile(base);
+    if (REXCVAR_GET(npc_enable)) {
+      thaw::npc::Registry().EnsureInitialized();
+    }
+  }
+  if (thaw::custom_skaters::Manager().IsActive() && chunk_ptr && GuestRangeReadable(chunk_ptr, 128)) {
     const uint32_t cur_inst = g_tls_current_model_inst;
     if (cur_inst && GuestRangeReadable(cur_inst + 104, 4)) {
       const uint32_t inst_cmodel = ReadU32(base, cur_inst + 96);
       const uint32_t inst_sscene = ReadU32(base, cur_inst + 100);
       uint32_t p0 = 0, p_cm = 0, p_sk = 0;
       const bool is_p0 = ResolvePlayer0Ownership(base, p0, p_cm, p_sk) && p_cm && (inst_cmodel == p_cm);
-      if (!is_p0 && inst_sscene) {
+      if (is_p0 && inst_sscene) {
+        const uint32_t inst_skel = (inst_cmodel && GuestRangeReadable(inst_cmodel + 68, 4)) ? ReadU32(base, inst_cmodel + 64) : 0;
+        uint32_t pal_bones = 0;
+        const uint32_t pal_addr = ResolveInstancePalette(base, cur_inst, inst_cmodel, inst_skel, pal_bones);
+        if (TryDispatchCustomSkaterDraw(ctx, base, chunk_ptr, inst_sscene,
+                                        pal_addr, pal_bones, current_frame, /*is_world_pass=*/false)) {
+          return;
+        }
+      }
+    }
+  }
+
+  if (REXCVAR_GET(npc_enable) && thaw::npc::Registry().HasActiveNpcs() && chunk_ptr && GuestRangeReadable(chunk_ptr, 128)) {
+    const uint32_t cur_inst = g_tls_current_model_inst;
+    if (cur_inst && GuestRangeReadable(cur_inst + 104, 4)) {
+      const uint32_t inst_cmodel = ReadU32(base, cur_inst + 96);
+      const uint32_t inst_sscene = ReadU32(base, cur_inst + 100);
+      if (inst_sscene) {
         const uint32_t inst_skel = (inst_cmodel && GuestRangeReadable(inst_cmodel + 68, 4)) ? ReadU32(base, inst_cmodel + 64) : 0;
         uint32_t pal_bones = 0;
         const uint32_t pal_addr = ResolveInstancePalette(base, cur_inst, inst_cmodel, inst_skel, pal_bones);
@@ -1189,6 +1331,7 @@ void HighpolyProbe_OnFrame([[maybe_unused]] PPCContext& ctx, uint8_t* base) {
       thaw::highpoly::WarnBoth("[HIGHPOLY-R3.2] Scene/character state transition (%s) -> InvalidateChunkCache(true)", reason);
       thaw::highpoly::InvalidateChunkCache(true);
       thaw::npc::Registry().ClearRuntimeSceneCaches();
+      thaw::custom_skaters::Manager().ClearRuntimeCaches();
       std::lock_guard<std::mutex> lk(g_char_state_mutex);
       g_inst_state_map.clear();
     }

@@ -10,7 +10,13 @@ class Window;
 class WindowedAppContext;
 }  // namespace rex::ui
 
+namespace rex::system {
+class IAudioSystem;
+}  // namespace rex::system
+
 namespace thaw_menu {
+
+void SetAudioSystem(rex::system::IAudioSystem* audio_system);
 
 void Attach(rex::ui::ImGuiDrawer* drawer, rex::ui::Window* window,
             rex::ui::WindowedAppContext* context,

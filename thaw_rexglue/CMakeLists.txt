@@ -100,24 +100,26 @@ if(THAW_TRACE_D3D_CALLS AND TARGET thaw_recomp)
     message(STATUS "THAW: D3D9 call tracing enabled (-finstrument-functions)")
 endif()
 
-# Host CPU architecture optimizations (Paso 6)
-option(THAW_CPU_ARCH "Enable host architecture optimizations (Zen 3 / AVX2 / FMA)" OFF)
+# Zero-visual-loss CPU optimizations for recompiled PPC code & native runtime hooks.
+# Because every user compiles `thaw` locally from their own ISO, -march=native safely
+# unlocks the host CPU's exact SIMD/FMA/BMI2 instruction set (Intel or AMD).
+option(THAW_CPU_ARCH "Enable host CPU native SIMD optimizations (-march=native)" ON)
 
-if(THAW_CPU_ARCH)
-    set(ZEN3_COMPILE_OPTIONS
+if(NOT MSVC)
+    set(THAW_OPT_FLAGS
         -O3
-        -march=znver3
-        -mavx2
-        -mfma
-        -mbmi
-        -mbmi2
         -fno-math-errno
         -fno-trapping-math
         -ffp-contract=fast
     )
-    if(TARGET thaw_recomp)
-        target_compile_options(thaw_recomp PRIVATE ${ZEN3_COMPILE_OPTIONS})
+    if(THAW_CPU_ARCH)
+        list(APPEND THAW_OPT_FLAGS -march=native)
+        message(STATUS "THAW: Host CPU native optimizations ENABLED (-O3 -march=native)")
+    else()
+        message(STATUS "THAW: Portable optimizations ENABLED (-O3)")
     endif()
-    target_compile_options(thaw PRIVATE ${ZEN3_COMPILE_OPTIONS})
-    message(STATUS "THAW: Host CPU architecture optimizations ENABLED (znver3 / AVX2 / FMA)")
+    if(TARGET thaw_recomp)
+        target_compile_options(thaw_recomp PRIVATE ${THAW_OPT_FLAGS})
+    endif()
+    target_compile_options(thaw PRIVATE ${THAW_OPT_FLAGS})
 endif()

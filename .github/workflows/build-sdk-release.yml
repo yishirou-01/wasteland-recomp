@@ -1,0 +1,107 @@
+name: Build & Publish Prebuilt ReXGlue SDK
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to attach the SDK archive to (leave empty for artifact only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  SDK_REPO: https://github.com/rexglue/rexglue-sdk.git
+  SDK_COMMIT: c94f5ebdcb3c9d1a460ca48e04f9758448f8d518
+
+jobs:
+  # ============================================================================
+  # Linux x86_64 (built on Ubuntu 22.04 / glibc 2.35 for broad distro support)
+  # ============================================================================
+  build-sdk-linux-amd64:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Wasteland Recomp
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git cmake ninja-build clang lld pkg-config python3 xz-utils \
+            libvulkan-dev vulkan-headers \
+            libx11-dev libx11-xcb-dev libxcb1-dev libwayland-dev \
+            libssl-dev zlib1g-dev \
+            libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
+            libgtk-3-dev libasound2-dev libpulse-dev libudev-dev
+
+      - name: Clone & patch ReXGlue SDK
+        run: |
+          git clone "${SDK_REPO}" .sdk_src/rexglue-sdk-src
+          git -C .sdk_src/rexglue-sdk-src checkout --force "${SDK_COMMIT}"
+          git -C .sdk_src/rexglue-sdk-src submodule update --init --recursive
+          git -C .sdk_src/rexglue-sdk-src apply "${GITHUB_WORKSPACE}/sdk_patch/thaw-sdk-full.patch"
+
+      - name: Configure & build ReXGlue Native Vulkan SDK
+        run: |
+          cmake -S .sdk_src/rexglue-sdk-src -B .sdk_src/rexglue-sdk-src/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_FLAGS="-mssse3 -msse4.1 -Wno-nontrivial-memcall -Wno-unused-parameter -Wno-pessimizing-move -Wno-reorder-ctor -Wno-ignored-qualifiers -Wno-bitwise-op-parentheses" \
+            -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64"
+          cmake --build .sdk_src/rexglue-sdk-src/build -j"$(nproc)"
+          cmake --install .sdk_src/rexglue-sdk-src/build --prefix "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64"
+
+          mkdir -p "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/bin"
+          for cand in \
+            .sdk_src/rexglue-sdk-src/out/linux-amd64/rexgluerd \
+            .sdk_src/rexglue-sdk-src/out/linux-amd64/rexglue; do
+            if [ -f "$cand" ]; then
+              cp "$cand" "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/bin/rexglue"
+              chmod +x "${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64/bin/rexglue"
+              break
+            fi
+          done
+
+      - name: Package portable SDK archive (with BSD-3-Clause LICENSE & third-party notices)
+        run: |
+          python3 tools/package_sdk.py \
+            --platform linux-amd64 \
+            --sdk-dir rexglue_sdk/linux-amd64 \
+            --sdk-src .sdk_src/rexglue-sdk-src \
+            --out-dir dist \
+            --strip
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rexglue-sdk-linux-amd64
+          path: |
+            dist/rexglue-sdk-linux-amd64.tar.xz
+            dist/rexglue-sdk-linux-amd64.tar.xz.sha256
+
+      - name: Attach SDK archive to GitHub Release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.release.tag_name || inputs.release_tag }}"
+          gh release upload "$TAG" \
+            dist/rexglue-sdk-linux-amd64.tar.xz \
+            dist/rexglue-sdk-linux-amd64.tar.xz.sha256 \
+            --clobber
+
+  # ============================================================================
+  # Future Windows x86_64 target (ready to enable when Windows port lands)
+  # Produces: rexglue-sdk-windows-amd64.zip + rexglue-sdk-windows-amd64.zip.sha256
+  # ============================================================================
+  # build-sdk-windows-amd64:
+  #   runs-on: windows-2022
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - ... build ReXGlue SDK with MSVC/Clang-CL + Vulkan SDK ...
+  #     - run: python tools/package_sdk.py --platform windows-amd64 --sdk-dir rexglue_sdk/windows-amd64 --license .sdk_src/rexglue-sdk-src/LICENSE --out-dir dist

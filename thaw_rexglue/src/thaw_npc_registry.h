@@ -611,6 +611,10 @@ struct NpcEntry {
   std::vector<int> orm_tex_indices;     // glTF ORM/metallic-roughness indices into shared_textures
   std::vector<int> submesh_tex_idx;
   uint64_t native_mesh_handle{0};       // 64-bit native Vulkan mesh handle (Phase 1)
+  float scale_x{1.0f};
+  float scale_y{1.0f};
+  float scale_z{1.0f};
+  float tint_scale{1.0f};
 };
 
 struct SSceneResolution {
@@ -664,8 +668,14 @@ class NpcRuntimeRegistry {
   std::string manifest_root;
   bool manifest_loaded{false};
   bool manifest_attempted{false};
+  std::atomic<bool> has_active_npcs_{false};
   bool arenas_allocated{false};
   bool native_gpu_mode{false};
+
+  // Lock-free fast check used on every world/character draw call.
+  inline bool HasActiveNpcs() const {
+    return has_active_npcs_.load(std::memory_order_relaxed);
+  }
 
   uint64_t native_cache_frame{UINT64_MAX};
   std::unordered_map<uint64_t, uint32_t> native_token_cache;
@@ -721,7 +731,7 @@ class NpcRuntimeRegistry {
                               uint32_t& out_cmodel,
                               uint32_t& out_pal,
                               uint32_t& out_bones) {
-    if (!chunk_ptr || !manifest_loaded) return false;
+    if (!chunk_ptr) return false;
     std::lock_guard<std::mutex> lk(mutex);
     auto it_ch = chunk_to_sscene.find(chunk_ptr);
     if (it_ch == chunk_to_sscene.end()) return false;
@@ -863,6 +873,42 @@ class NpcRuntimeRegistry {
           }
         }
       }
+      const auto* wpc_val = item.get("wpc_dir");
+      if (wpc_val && wpc_val->kind == minijson::Value::kString && !wpc_val->str.empty() &&
+          !entry.target_skins.empty()) {
+        if (!native_gpu_mode || !native_renderer) {
+          thaw::highpoly::WarnBoth("[NPC-WARN] Skipping reTHAWed wpc_dir='%s' for npc='%s' (native GPU skinning disabled)",
+                                   wpc_val->str.c_str(), entry.id.c_str());
+          continue;
+        }
+        thaw::custom_skaters::LoadedWpcNpcMesh wpc_loaded;
+        if (!thaw::custom_skaters::LoadWpcSkaterDirForNpc(wpc_val->str, native_renderer, wpc_loaded)) {
+          thaw::highpoly::WarnBoth("[NPC-ERR] Failed to load reTHAWed wpc_dir='%s' for npc='%s'",
+                                   wpc_val->str.c_str(), entry.id.c_str());
+          continue;
+        }
+        entry.native_mesh_handle = wpc_loaded.native_mesh_handle;
+        entry.scale_x = wpc_loaded.scale_x;
+        entry.scale_y = wpc_loaded.scale_y;
+        entry.scale_z = wpc_loaded.scale_z;
+        entry.tint_scale = 1.50f;
+
+        const int npc_idx = static_cast<int>(npcs.size());
+        for (uint32_t k : entry.target_skins) target_skin_to_npc[k] = npc_idx;
+        for (uint32_t k : entry.hide_skins) hide_skin_to_npcs[k].push_back(npc_idx);
+
+        thaw::highpoly::WarnBoth(
+            "[NPC-REG] Registered #%d id='%s' (reTHAWed WPC '%s'): submeshes=%u verts=%u tris=%u scale=(%.2f,%.2f,%.2f) targets=%zu native_mesh=%llu",
+            npc_idx, entry.id.c_str(), wpc_val->str.c_str(),
+            wpc_loaded.submesh_count, wpc_loaded.vert_count, wpc_loaded.tri_count,
+            entry.scale_x, entry.scale_y, entry.scale_z,
+            entry.target_skins.size(),
+            static_cast<unsigned long long>(entry.native_mesh_handle));
+
+        npcs.push_back(std::move(entry));
+        continue;
+      }
+
       const auto* mesh_val = item.get("mesh");
       if (!mesh_val || mesh_val->kind != minijson::Value::kString || entry.target_skins.empty()) continue;
 
@@ -962,6 +1008,7 @@ class NpcRuntimeRegistry {
       if (!AllocateNpcArenas()) return false;
     }
     manifest_loaded = true;
+    has_active_npcs_.store(true, std::memory_order_release);
     return true;
   }
 
@@ -1188,7 +1235,10 @@ class NpcRuntimeRegistry {
   }
 
   // Must be called with mutex held OR inspects safely; locks internally.
-  SSceneResolution ResolveSScene(const uint8_t* base, uint32_t inst_cmodel, uint32_t sscene) {
+  SSceneResolution ResolveSScene(const uint8_t* base,
+                                 uint32_t inst_cmodel,
+                                 uint32_t sscene,
+                                 uint64_t current_frame) {
     std::lock_guard<std::mutex> lk(mutex);
     auto it_sk = sscene_to_skin.find(sscene);
     if (it_sk == sscene_to_skin.end()) return {};
@@ -1200,9 +1250,7 @@ class NpcRuntimeRegistry {
       it_t = target_skin_to_npc.find(key16);
     }
     if (it_t != target_skin_to_npc.end()) {
-      const uint64_t cur_frame =
-          (native_cache_frame == UINT64_MAX) ? 0ull : native_cache_frame;
-      if (inst_cmodel) cmodel_to_npc[inst_cmodel] = {it_t->second, cur_frame};
+      if (inst_cmodel) cmodel_to_npc[inst_cmodel] = {it_t->second, current_frame};
       auto it_res = sscene_res_cache.find(sscene);
       if (it_res != sscene_res_cache.end() && it_res->second.anchor_chunk != 0) {
         return it_res->second;
@@ -1239,10 +1287,8 @@ class NpcRuntimeRegistry {
       return res;
     }
 
-    const uint64_t cur_frame =
-        (native_cache_frame == UINT64_MAX) ? 0ull : native_cache_frame;
-    auto is_fresh = [cur_frame](const CModelOwner& o) -> bool {
-      return cur_frame <= o.last_frame + 4ull;
+    auto is_fresh = [current_frame](const CModelOwner& o) -> bool {
+      return current_frame <= o.last_frame + 2ull;
     };
     auto it_h = hide_skin_to_npcs.find(skin_key);
     if (it_h == hide_skin_to_npcs.end() && key16 != skin_key) {
@@ -1300,7 +1346,7 @@ class NpcRuntimeRegistry {
     auto* native = ThawGetNativeRenderer();
     if (!native || !native->SupportsNativeSkinnedMesh()) return false;
 
-    const auto res = ResolveSScene(base, inst_cmodel, inst_sscene);
+    const auto res = ResolveSScene(base, inst_cmodel, inst_sscene, frame_index);
     if (res.hide_npc_idx >= 0) {
       out_token = 0;
       return true;
@@ -1337,14 +1383,27 @@ class NpcRuntimeRegistry {
       dst_u32[i] = __builtin_bswap32(src_u32[i]);
     }
 
+    if (std::fabs(npc.scale_x - 1.0f) > 1e-3f ||
+        std::fabs(npc.scale_y - 1.0f) > 1e-3f ||
+        std::fabs(npc.scale_z - 1.0f) > 1e-3f) {
+      for (uint32_t b = 0; b < bone_count; ++b) {
+        float* m = bones + b * 16u;
+        for (int r = 0; r < 4; ++r) {
+          m[r * 4 + 0] *= npc.scale_x;
+          m[r * 4 + 1] *= npc.scale_y;
+          m[r * 4 + 2] *= npc.scale_z;
+        }
+      }
+    }
+
     rex::graphics::NativeSkinnedInstanceDesc inst_desc{};
     inst_desc.mesh_handle = npc.native_mesh_handle;
     inst_desc.bone_matrices = bones;
     inst_desc.bone_count = bone_count;
     inst_desc.submesh_mask = 0xFFFFFFFFu;
-    inst_desc.tint_color[0] = 1.0f;
-    inst_desc.tint_color[1] = 1.0f;
-    inst_desc.tint_color[2] = 1.0f;
+    inst_desc.tint_color[0] = npc.tint_scale;
+    inst_desc.tint_color[1] = npc.tint_scale;
+    inst_desc.tint_color[2] = npc.tint_scale;
     inst_desc.tint_color[3] = 1.0f;
 
     const uint32_t token = native->StageNativeSkinnedDraw(inst_desc);
@@ -1377,7 +1436,7 @@ class NpcRuntimeRegistry {
     out_groups.clear();
     if (!EnsureInitialized() || !inst_sscene) return false;
 
-    const auto res = ResolveSScene(base, inst_cmodel, inst_sscene);
+    const auto res = ResolveSScene(base, inst_cmodel, inst_sscene, frame_index);
     if (res.hide_npc_idx >= 0) {
       // Secondary part (e.g. vanilla head/hat) belonging to a replaced full-body NPC -> cancel cleanly
       return true;

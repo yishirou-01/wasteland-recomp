@@ -24,12 +24,18 @@ export function tr(en, es) {
 
 const DICT = {
   // Page & Topbar
-  'page.title': ['THAW Mod Studio — Models & Textures', 'THAW Mod Studio — Modelos & Texturas'],
+  'page.title': ['Wasteland Recomp — Mod Studio', 'Wasteland Recomp — Mod Studio'],
   'brand.subtitle': [
     'High-Poly Models, HD Textures, Skateboard Decks & Soundtrack',
     'Modelos High-Poly, Texturas HD, Gráficas de Skate & Soundtrack',
   ],
   'mode.npcs': ['Characters / NPCs', 'Personajes / NPCs'],
+  'mode.skaters': ['Extra Skaters', 'Skaters Extra'],
+  'skaters.title': ['Extra Skaters (reTHAWed)', 'Skaters Extra (reTHAWed)'],
+  'skaters.sub': [
+    'Folder <code>mods/skaters/</code> · Add unlimited independent skaters without replacing vanilla pros',
+    'Carpeta <code>mods/skaters/</code> · Agregá skaters independientes ilimitados sin reemplazar a los originales',
+  ],
   'mode.boards': ['Decks / Boards', 'Tablas / Decks'],
   'mode.world': ['World / Vehicles', 'Mundo / Autos'],
   'mode.hud': ['HUD / UI', 'HUD / UI'],
@@ -105,6 +111,15 @@ const DICT = {
   ],
   'npc.custom_active': ['Custom model active', 'Modelo custom activo'],
   'npc.back_vanilla': ['Revert to Vanilla', 'Volver a Vanilla'],
+  'npc.wpc_title': [
+    'Replace with Installed reTHAWed Skater',
+    'Reemplazar con Skater de reTHAWed instalado',
+  ],
+  'npc.wpc_apply': ['Apply', 'Aplicar'],
+  'npc.wpc_hint': [
+    'Uses native THAW skeleton (.skin.wpc + .tex.wpc) directly with 1-click Revert to Vanilla above.',
+    'Usa el esqueleto nativo de THAW (.skin.wpc + .tex.wpc) directamente, con deshacer en 1 clic arriba.',
+  ],
   'glb.drop_title': ['Drop a .glb file here', 'Arrastrá un archivo .glb acá'],
   'glb.drop_sub': [
     'or click to browse (Mixamo, CC3/CC4, Blender, Sketchfab)',
