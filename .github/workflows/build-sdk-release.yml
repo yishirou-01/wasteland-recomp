@@ -19,7 +19,7 @@ env:
 
 jobs:
   # ============================================================================
-  # Linux x86_64 (built on Ubuntu 24.04: Clang 18 C++23 + CMake 3.28 + glibc 2.39)
+  # Linux x86_64 (built on Ubuntu 24.04: Clang 20 C++23 + CMake 3.28 + glibc 2.39)
   # ============================================================================
   build-sdk-linux-amd64:
     runs-on: ubuntu-24.04
@@ -27,20 +27,30 @@ jobs:
       - name: Checkout Wasteland Recomp
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Install build dependencies & Clang 20
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            git cmake ninja-build clang lld pkg-config python3 xz-utils \
+            git cmake ninja-build wget gnupg lsb-release software-properties-common \
+            pkg-config python3 xz-utils \
             libvulkan-dev \
             libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxcursor-dev \
             libxi-dev libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev \
             libxss-dev libxkbcommon-dev \
-            libwayland-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev \
+            libwayland-dev libwayland-bin wayland-protocols libdecor-0-dev \
+            libegl-dev libdrm-dev libgbm-dev \
             libssl-dev zlib1g-dev \
             libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
             libgtk-3-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
             libdbus-1-dev libudev-dev
+
+          # ReXGlue SDK uses C++23 std::expected (requires Clang 19+/20 with libstdc++ >= 13)
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 20
+          sudo apt-get install -y --no-install-recommends clang-20 lld-20
 
       - name: Clone & patch ReXGlue SDK
         run: |
@@ -53,8 +63,8 @@ jobs:
         run: |
           cmake -S .sdk_src/rexglue-sdk-src -B .sdk_src/rexglue-sdk-src/build -G Ninja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER=clang-20 \
+            -DCMAKE_CXX_COMPILER=clang++-20 \
             -DCMAKE_CXX_FLAGS="-mssse3 -msse4.1 -Wno-nontrivial-memcall -Wno-unused-parameter -Wno-pessimizing-move -Wno-reorder-ctor -Wno-ignored-qualifiers -Wno-bitwise-op-parentheses" \
             -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/rexglue_sdk/linux-amd64"
           cmake --build .sdk_src/rexglue-sdk-src/build -j"$(nproc)"
