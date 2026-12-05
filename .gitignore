@@ -1,0 +1,23 @@
+# User game data, mods, saves, and local config (never tracked)
+extracted_iso/
+mods/
+saves/
+*.iso
+*.ISO
+*.xex
+thaw_config.toml
+
+# Local SDK, caches, and build outputs
+rexglue_sdk/
+.sdk_src/
+.cache/
+.diagnostics/
+dist/
+thaw_rexglue/build/
+thaw_rexglue/generated/default/
+
+# Python / OS / Editor artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
+*.log
