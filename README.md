@@ -29,7 +29,7 @@ A native Linux (`x86_64`) static recompilation port of **Tony Hawk's American Wa
 | :---: | :---: |
 | ![4K Native Vulkan Gameplay](docs/images/gameplay_4k.png) | ![F1 Settings Menu](docs/images/f1_menu.png) |
 
-| Visual Preset Showcase (Post-Processing & God Rays) | Visual Preset Showcase (Night / Color Grading) |
+| Visual Preset Showcase (Post-Processing & God Rays) | Visual Preset Showcase  |
 | :---: | :---: |
 | ![Visual Preset 1](docs/images/preset_1.png) | ![Visual Preset 2](docs/images/preset_2.png) |
 
@@ -228,7 +228,7 @@ Port nativo para Linux (`x86_64`) mediante recompilación estática de **Tony Ha
 | :---: | :---: |
 | ![Gameplay 4K Nativo Vulkan](docs/images/gameplay_4k.png) | ![Menú de Ajustes F1](docs/images/f1_menu.png) |
 
-| Gameplay con Perfil Visual Activado (Post-Procesado y God Rays) | Gameplay con Perfil Visual Activado (Noche / Color Grading) |
+| Gameplay con Perfil Visual Activado (Post-Procesado y God Rays) | Gameplay con Perfil Visual Activado  |
 | :---: | :---: |
 | ![Perfil Visual 1](docs/images/preset_1.png) | ![Perfil Visual 2](docs/images/preset_2.png) |
 
