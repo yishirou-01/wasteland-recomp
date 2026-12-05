@@ -19,10 +19,10 @@ env:
 
 jobs:
   # ============================================================================
-  # Linux x86_64 (built on Ubuntu 22.04 / glibc 2.35 for broad distro support)
+  # Linux x86_64 (built on Ubuntu 24.04: Clang 18 C++23 + CMake 3.28 + glibc 2.39)
   # ============================================================================
   build-sdk-linux-amd64:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Wasteland Recomp
         uses: actions/checkout@v4
@@ -32,7 +32,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             git cmake ninja-build clang lld pkg-config python3 xz-utils \
-            libvulkan-dev vulkan-headers \
+            libvulkan-dev \
             libx11-dev libx11-xcb-dev libxcb1-dev libwayland-dev \
             libssl-dev zlib1g-dev \
             libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
