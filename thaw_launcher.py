@@ -37,8 +37,9 @@ import extract_xbox360_iso as xdvdfs  # noqa: E402
 
 APP_VERSION = "1.0.0"
 GITHUB_REPO = "yishirou-01/wasteland-recomp"
-GITHUB_API_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
+GITHUB_LATEST_RELEASE_URL = f"{GITHUB_RELEASES_URL}/latest"
+GITHUB_LATEST_DOWNLOAD = f"{GITHUB_RELEASES_URL}/latest/download"
 
 IS_WINDOWS = sys.platform == "win32"
 PLATFORM_ID = "windows-amd64" if IS_WINDOWS else "linux-amd64"
@@ -660,18 +661,19 @@ class ThawLauncher(tk.Tk):
         threading.Thread(target=_open_when_ready, daemon=True).start()
 
     def _check_app_updates_bg(self) -> None:
-        """Non-blocking GitHub Releases check (silent if offline)."""
+        """Non-blocking GitHub Releases check via redirect (no API rate limit, silent if offline)."""
         try:
             req = urllib.request.Request(
-                GITHUB_API_LATEST,
+                GITHUB_LATEST_RELEASE_URL,
                 headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
+                method="HEAD",
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
-            tag = str(data.get("tag_name") or "").strip()
-            html_url = str(data.get("html_url") or GITHUB_RELEASES_URL).strip()
+                final_url = resp.geturl()
+            m = re.search(r"/releases/tag/([^/?#]+)", final_url)
+            tag = m.group(1).strip() if m else ""
             if tag and parse_semver(tag) > parse_semver(APP_VERSION):
-                self.log_queue.put(("update_available", (tag, html_url)))
+                self.log_queue.put(("update_available", (tag, final_url)))
         except Exception:
             pass
 
@@ -799,34 +801,18 @@ class ThawLauncher(tk.Tk):
             return False
 
     def _try_download_prebuilt_sdk(self) -> bool:
-        """Download & verify prebuilt ReXGlue SDK from GitHub Releases. Returns True on success."""
+        """Download & verify prebuilt ReXGlue SDK from GitHub Releases (direct URL, no API rate limit)."""
+        archive_url = f"{GITHUB_LATEST_DOWNLOAD}/{SDK_ASSET_NAME}"
+        sha_url = f"{GITHUB_LATEST_DOWNLOAD}/{SDK_ASSET_NAME}.sha256"
         self.log_queue.put(("progress", (None, f"[2/3] Checking GitHub Releases for {SDK_ASSET_NAME}...")))
-        try:
-            req = urllib.request.Request(
-                GITHUB_API_LATEST,
-                headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                release = json.loads(resp.read().decode("utf-8", errors="ignore"))
-        except Exception as exc:
-            self.log_queue.put(("log", f"[2/3] Prebuilt SDK lookup skipped ({exc})."))
-            return False
 
-        assets = {a.get("name", ""): a.get("browser_download_url", "") for a in release.get("assets", [])}
-        archive_url = assets.get(SDK_ASSET_NAME)
-        if not archive_url:
-            self.log_queue.put(("log", f"[2/3] No prebuilt '{SDK_ASSET_NAME}' attached to latest release yet."))
-            return False
-
-        sha_url = assets.get(f"{SDK_ASSET_NAME}.sha256")
         expected_sha = ""
-        if sha_url:
-            try:
-                req = urllib.request.Request(sha_url, headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    expected_sha = resp.read().decode("utf-8", errors="ignore").strip().split()[0].lower()
-            except Exception:
-                expected_sha = ""
+        try:
+            req = urllib.request.Request(sha_url, headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                expected_sha = resp.read().decode("utf-8", errors="ignore").strip().split()[0].lower()
+        except Exception:
+            expected_sha = ""
 
         with tempfile.TemporaryDirectory(prefix="thaw_sdk_dl_") as tmp:
             archive_path = Path(tmp) / SDK_ASSET_NAME
