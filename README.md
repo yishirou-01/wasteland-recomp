@@ -56,11 +56,11 @@ You must own and provide your own Xbox 360 disc dump (`.iso`):
 
 - **OS:** Linux (`x86_64`) — *Linux only; Windows is not supported.*
 - **GPU:** Vulkan 1.2+ capable GPU (AMD, NVIDIA, or Intel) with up-to-date Vulkan drivers.
-- **Disk Space:** ~8 GB free during initial setup (extracted game data + SDK build + recompiled executable).
+- **Disk Space:** ~5 GB free during initial setup with the prebuilt SDK (~8 GB if building the SDK from source).
 
 #### 3. Linux Dependencies
 
-> **Why `-devel` / `-dev` packages?** Because this port compiles the ReXGlue SDK and your recompiled `thaw` executable locally from C++ source, Fedora (`-devel`) and Ubuntu/Debian (`-dev`) require development headers and `pkg-config` metadata in addition to runtime libraries. *(Arch Linux bundles headers in regular packages.)*
+> **Why `-devel` / `-dev` packages?** Even though the launcher downloads the **prebuilt ReXGlue SDK** automatically, your local `thaw` executable is still compiled from your legally extracted `default.xex`, so Fedora (`-devel`) and Ubuntu/Debian (`-dev`) require development headers and `pkg-config` metadata. *(Arch Linux bundles headers in regular packages. The launcher also auto-detects your distro and shows the exact install command if anything is missing.)*
 
 - **Fedora:**
   ```bash
@@ -105,10 +105,10 @@ Place your Xbox 360 `.iso` inside the repository folder (or select it from anywh
 ./install_and_play.sh
 ```
 
-The graphical launcher (**EN / ES**) will guide you through the one-time automatic setup:
+The graphical launcher (**EN / ES**, with built-in distro dependency detection & GitHub Releases update checker) will guide you through the one-time automatic setup:
 
 1. **Extract & Verify Game Data:** Extracts your Xbox 360 `.iso` into `extracted_iso/` (built-in pure-Python XDVDFS extractor — no external ISO tools required) and verifies `default.xex` via SHA-256.
-2. **Build Patched ReXGlue SDK:** Clones upstream ReXGlue SDK, applies the THAW Native Vulkan patches, and builds the SDK locally (~2–4 minutes, one-time).
+2. **Download Prebuilt ReXGlue SDK:** Automatically downloads the patched Native Vulkan ReXGlue SDK from **GitHub Releases** and verifies its **SHA-256** checksum (~10 seconds). If offline or unavailable, it automatically falls back to cloning and building the SDK from source.
 3. **Recompile & Build THAW:** Statically recompiles your `default.xex`, applies all 38 THAW runtime/save/audio/draw-distance patches, and compiles the native `thaw` executable.
 
 #### 3. Play!
@@ -123,7 +123,7 @@ By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 
 
 | Hotkey | Action |
 | :---: | :--- |
-| **`F1`** | Open / close the live **THAW Native Vulkan Settings** menu (pauses gameplay) |
+| **`F1`** | Open / close the live **Wasteland Recomp** settings menu (cleanly pauses gameplay & audio) |
 | **`F2`** | Toggle the live FPS & frame-time overlay |
 | **`F8`** | Cycle internal rendering resolution live (720p → 1440p → 4K) |
 
@@ -138,7 +138,7 @@ By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 
   - **ACES Filmic Tonemapping** + **Color Grading** (Exposure, Contrast, Saturation, Color Temperature, Vignette)
   - **Cinematic Compute Bloom** (soft-knee LDR extraction + 2-pass wide Gaussian halo)
   - **Atmospheric Distance Haze** (*LA Golden Hour*, *Coastal Mist*, *Sunset Dusk*)
-  - **Volumetric Sun Shafts (God Rays)** & **Cinematic Bokeh Depth of Field (DoF)**
+  - **Volumetric Sun Shafts (God Rays)** (half-res compute pass with bilinear composite for high 4K FPS) & **Cinematic Bokeh Depth of Field (DoF)**
   - **Cel-Shading / Comic-Book Mode** (depth/normal ink outlines + stepped shading)
   - **Animated Film Grain** & **Radial Chromatic Aberration**
 - **Camera & Display:** **FOV** slider, **Ultrawide Hor+** aspect ratios (`16:9`, `16:10`, `21:9`, `32:9`), **Object & NPC Draw Distance** (`1x`–`10x` live), and Fullscreen toggle.
@@ -158,7 +158,7 @@ By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 
 
 #### Features
 
-- **Characters & NPCs:** Replace skaters and NPCs with custom high-poly `.glb` models (full PBR material pipeline + GPU skeletal skinning + live 3D viewer).
+- **Characters & NPCs:** Replace skaters and NPCs with custom high-poly `.glb` models (full PBR material pipeline + GPU skeletal skinning + live 3D viewer) **or** install **reTHAWed skater packs** and assign them to any playable skater or NPC with 1 click (with 1-click revert to vanilla).
 - **Skateboard Decks:** Import/export custom skateboard deck textures.
 - **World & Vehicle Textures:** Replace individual textures or bulk-import HD `.zip` texture packs.
 - **HUD & UI Sprites:** Customize HUD icons and UI graphics.
@@ -175,7 +175,7 @@ By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 
 
 ### License
 
-The recompilation patches, native Vulkan renderer, launcher, and **THAW Mod Studio** source code in this repository are licensed under the **MIT License** (see [LICENSE](LICENSE) for details). Third-party libraries and upstream **ReXGlue SDK** patches remain subject to their respective licenses.
+The recompilation patches, native Vulkan renderer, launcher, and **THAW Mod Studio** source code in this repository are licensed under the **MIT License** (see [LICENSE](LICENSE) for details). Third-party libraries and the bundled/patched **ReXGlue SDK** (BSD-3-Clause) remain subject to their respective licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the complete list.
 
 ### Disclaimer
 
@@ -230,11 +230,11 @@ Debés contar con tu propia copia volcada del disco de Xbox 360 (`.iso`):
 
 - **Sistema Operativo:** Linux (`x86_64`) — *solo Linux; no funciona en Windows.*
 - **GPU:** Tarjeta gráfica compatible con Vulkan 1.2+ (AMD, NVIDIA o Intel) con drivers Vulkan actualizados.
-- **Espacio en Disco:** ~8 GB libres durante la instalación inicial (datos extraídos + compilación del SDK + ejecutable recompilado).
+- **Espacio en Disco:** ~5 GB libres durante la instalación inicial con el SDK precompilado (~8 GB si compilás el SDK desde el código fuente).
 
 #### 3. Dependencias de Linux
 
-> **¿Por qué muchos paquetes terminan en `-devel` / `-dev`?** Como este port compila localmente el SDK de ReXGlue y el ejecutable `thaw` en C++, Fedora (`-devel`) y Ubuntu/Debian (`-dev`) necesitan los headers de desarrollo y archivos `pkg-config` además de las librerías de ejecución. *(En Arch Linux ya vienen incluidos en el paquete normal).*
+> **¿Por qué muchos paquetes terminan en `-devel` / `-dev`?** Aunque el lanzador descarga automáticamente el **SDK de ReXGlue precompilado**, tu ejecutable local `thaw` se sigue compilando a partir de tu `default.xex` legal, por lo que Fedora (`-devel`) y Ubuntu/Debian (`-dev`) necesitan los headers de desarrollo y archivos `pkg-config`. *(En Arch Linux ya vienen incluidos en el paquete normal. Además, el lanzador detecta automáticamente tu distro y te muestra el comando exacto si falta alguna dependencia).*
 
 - **Fedora:**
   ```bash
@@ -279,10 +279,10 @@ Copiá tu `.iso` de Xbox 360 dentro de la carpeta del repositorio (o seleccional
 ./install_and_play.sh
 ```
 
-El lanzador gráfico (**EN / ES**) realiza toda la configuración inicial de forma automática:
+El lanzador gráfico (**EN / ES**, con detección automática de dependencias por distro y aviso de actualizaciones desde GitHub Releases) realiza toda la configuración inicial de forma automática:
 
 1. **Extraer y Verificar Datos del Juego:** extrae tu `.iso` de Xbox 360 en `extracted_iso/` (extractor XDVDFS integrado en Python puro, sin herramientas externas) y verifica `default.xex` por SHA-256.
-2. **Compilar el SDK ReXGlue Parcheado:** clona el SDK oficial de ReXGlue, aplica los parches de THAW Nativo Vulkan y compila el SDK localmente (~2–4 minutos, solo la primera vez).
+2. **Descargar SDK ReXGlue Precompilado:** descarga automáticamente el SDK ReXGlue Nativo Vulkan ya parcheado desde **GitHub Releases** y verifica su checksum **SHA-256** (~10 segundos). Si no hay conexión o no está disponible, hace fallback automático y compila el SDK desde el código fuente.
 3. **Recompilar y Compilar THAW:** recompila estáticamente tu `default.xex`, aplica los 38 parches de runtime/guardado/audio/distancia de visión de THAW y genera el ejecutable nativo `thaw`.
 
 #### 3. ¡A jugar!
@@ -297,7 +297,7 @@ Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbo
 
 | Tecla | Acción |
 | :---: | :--- |
-| **`F1`** | Abrir / cerrar el menú en vivo **THAW Native Vulkan Settings** (pausa la partida) |
+| **`F1`** | Abrir / cerrar el menú en vivo de **Wasteland Recomp** (pausa limpiamente partida y audio) |
 | **`F2`** | Mostrar / ocultar el contador de FPS y frame-time en tiempo real |
 | **`F8`** | Cambiar la resolución interna en vivo (720p → 1440p → 4K) |
 
@@ -312,7 +312,7 @@ Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbo
   - **Tonemapping ACES Filmic** + **Color Grading** (Exposición, Contraste, Saturación, Temperatura de Color y Viñeta)
   - **Bloom Cinematográfico** (extracción soft-knee + doble pase Gaussiano amplio)
   - **Niebla Atmosférica de Distancia** (*Atardecer LA*, *Brisa Costera*, *Crepúsculo*)
-  - **Rayos de Sol Volumétricos (God Rays)** y **Profundidad de Campo Bokeh (DoF)**
+  - **Rayos de Sol Volumétricos (God Rays)** (pase compute a media resolución con composición bilineal para alto rendimiento en 4K) y **Profundidad de Campo Bokeh (DoF)**
   - **Modo Cel-Shading / Cómic** (contornos de tinta por profundidad/normales + bandas tonales)
   - **Film Grain Animado** y **Aberración Cromática Radial**
 - **Cámara y Pantalla:** deslizador de **FOV**, relación de aspecto **Ultrawide Hor+** (`16:9`, `16:10`, `21:9`, `32:9`), **Distancia de Visión de NPCs y Objetos** (`1x`–`10x` en vivo) y pantalla completa.
@@ -332,7 +332,7 @@ Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbo
 
 #### Características
 
-- **Personajes y NPCs:** reemplazá skaters y NPCs por modelos `.glb` de alto poligonaje (materiales PBR + skinning esquelético por GPU + visor 3D en vivo).
+- **Personajes y NPCs:** reemplazá skaters y NPCs por modelos `.glb` de alto poligonaje (materiales PBR + skinning esquelético por GPU + visor 3D en vivo) **o** instalá **skaters de reTHAWed** y asignalos a cualquier skater jugable o NPC con 1 clic (con opción de revertir a vanilla).
 - **Tablas de Skate:** importá y exportá texturas personalizadas para tablas.
 - **Texturas de Mundo y Vehículos:** reemplazá texturas individuales o importá packs HD en `.zip`.
 - **HUD e Interfaz:** personalizá íconos y gráficos de UI.
@@ -349,7 +349,7 @@ Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbo
 
 ### Licencia
 
-Los parches de recompilación, el renderizador nativo Vulkan, el lanzador y el código fuente de **THAW Mod Studio** en este repositorio se distribuyen bajo la **Licencia MIT** (ver [LICENSE](LICENSE) para más detalles). Las librerías de terceros y los parches sobre **ReXGlue SDK** mantienen sus respectivas licencias originales.
+Los parches de recompilación, el renderizador nativo Vulkan, el lanzador y el código fuente de **THAW Mod Studio** en este repositorio se distribuyen bajo la **Licencia MIT** (ver [LICENSE](LICENSE) para más detalles). Las librerías de terceros y el **ReXGlue SDK** incluido/parcheado (BSD-3-Clause) mantienen sus respectivas licencias originales — consultá [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) para ver el detalle completo.
 
 ### Descargo de Responsabilidad
 
