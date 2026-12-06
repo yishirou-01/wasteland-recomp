@@ -558,16 +558,32 @@ html, body {
   initial-value: , progress-dash 2.2s ease-in-out infinite;
 }
 
-/* Accessible native <progress> spinner (conic-gradient ring + fallback) */
+/* Accessible native <progress> spinner (conic-gradient ring + fallback)
+   Keep vendor pseudo-element rules SEPARATE so browsers do not drop the whole block. */
 progress.loading-spinner {
   appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   border: 0;
   background: transparent;
 }
-progress.loading-spinner:indeterminate::-webkit-progress-bar,
-progress.loading-spinner:indeterminate::-webkit-progress-value,
-progress.loading-spinner:indeterminate::-moz-progress-bar,
-progress.loading-spinner:indeterminate::slider-fill {
+progress.loading-spinner::-webkit-progress-inner-element {
+  display: none;
+  background: none;
+}
+progress.loading-spinner::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+progress.loading-spinner::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+progress.loading-spinner::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+progress.loading-spinner::slider-fill {
   display: none;
   background: none;
 }
