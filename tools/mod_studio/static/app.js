@@ -4,6 +4,116 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { setLang, tr, applyTranslations } from './i18n.js';
 
 // ============================================================================
+// Global Loading Overlay (tracks ALL /api/* requests automatically)
+// ============================================================================
+const elGlobalLoading = document.getElementById('global-loading');
+const elGlobalLoadingTitle = document.getElementById('global-loading-title');
+const elGlobalLoadingSub = document.getElementById('global-loading-sub');
+let activeApiLoads = 0;
+let initialBootPending = true;
+
+function getApiLoadingLabel(urlStr, method = 'GET') {
+  const m = (method || 'GET').toUpperCase();
+  if (urlStr.startsWith('/api/catalog')) {
+    return tr('Loading character catalog...', 'Cargando catálogo de personajes...');
+  }
+  if (urlStr.includes('/vanilla')) {
+    return tr('Extracting 3D model & textures...', 'Extrayendo modelo 3D y texturas...');
+  }
+  if (urlStr.includes('/install-wpc') || urlStr.includes('/install-glb') || urlStr.includes('/model')) {
+    return m === 'DELETE'
+      ? tr('Reverting character to vanilla...', 'Revirtiendo personaje a vanilla...')
+      : tr('Installing custom character...', 'Instalando personaje personalizado...');
+  }
+  if (urlStr.startsWith('/api/boards/mesh')) {
+    return tr('Loading 3D skateboard model...', 'Cargando modelo 3D de la patineta...');
+  }
+  if (urlStr.startsWith('/api/boards')) {
+    return m === 'POST'
+      ? tr('Applying custom skateboard deck...', 'Aplicando tabla personalizada...')
+      : tr('Loading skateboard decks...', 'Cargando tablas de skate...');
+  }
+  if (urlStr.startsWith('/api/world/zones')) {
+    return tr('Indexing world & vehicle zones...', 'Indexando zonas del mundo y vehículos...');
+  }
+  if (urlStr.startsWith('/api/world/zone/')) {
+    return tr('Extracting zone textures...', 'Extrayendo texturas de la zona...');
+  }
+  if (urlStr.startsWith('/api/world/pack/')) {
+    return tr('Importing HD texture pack...', 'Importando pack de texturas HD...');
+  }
+  if (urlStr.startsWith('/api/hud')) {
+    return m === 'POST'
+      ? tr('Applying HUD / UI override...', 'Aplicando textura de HUD / UI...')
+      : tr('Loading HUD & UI sprites...', 'Cargando sprites de HUD e interfaz...');
+  }
+  if (urlStr.startsWith('/api/music/upload')) {
+    return tr('Converting & adding custom music...', 'Convirtiendo y agregando música...');
+  }
+  if (urlStr.startsWith('/api/music')) {
+    return m === 'DELETE'
+      ? tr('Removing custom track...', 'Eliminando canción personalizada...')
+      : tr('Loading soundtrack...', 'Cargando banda sonora...');
+  }
+  if (urlStr.startsWith('/api/skaters/upload')) {
+    return tr('Installing reTHAWed skater...', 'Instalando skater de reTHAWed...');
+  }
+  if (urlStr.startsWith('/api/skaters/sync')) {
+    return tr('Syncing skater roster...', 'Sincronizando roster de skaters...');
+  }
+  if (urlStr.startsWith('/api/skaters')) {
+    return m === 'DELETE'
+      ? tr('Removing extra skater...', 'Eliminando skater extra...')
+      : tr('Loading extra skaters...', 'Cargando skaters extra...');
+  }
+  if (urlStr.startsWith('/api/texture/override')) {
+    return m === 'DELETE'
+      ? tr('Restoring vanilla texture...', 'Restaurando textura vanilla...')
+      : tr('Applying HD texture...', 'Aplicando textura HD...');
+  }
+  if (urlStr.includes('restore')) {
+    return tr('Restoring vanilla assets...', 'Restaurando archivos vanilla...');
+  }
+  return tr('Loading...', 'Cargando...');
+}
+
+function syncGlobalLoading(label = '') {
+  if (!elGlobalLoading) return;
+  const busy = initialBootPending || activeApiLoads > 0;
+  if (busy) {
+    if (label && elGlobalLoadingTitle) elGlobalLoadingTitle.textContent = label;
+    if (elGlobalLoadingSub) {
+      elGlobalLoadingSub.textContent = tr(
+        'First-time asset extraction & indexing may take a few seconds — please wait...',
+        'La extracción e indexado inicial puede tardar unos segundos — aguardá...'
+      );
+    }
+    elGlobalLoading.setAttribute('aria-busy', 'true');
+    elGlobalLoading.classList.remove('hidden');
+  } else {
+    elGlobalLoading.setAttribute('aria-busy', 'false');
+    elGlobalLoading.classList.add('hidden');
+  }
+}
+
+const _nativeFetch = window.fetch.bind(window);
+window.fetch = async function wrappedFetch(input, init) {
+  const urlStr = typeof input === 'string' ? input : (input?.url || '');
+  const isApi = urlStr.startsWith('/api/') || urlStr.includes('/api/');
+  if (!isApi) return _nativeFetch(input, init);
+
+  const method = (init && init.method) || (typeof input === 'object' && input?.method) || 'GET';
+  activeApiLoads += 1;
+  syncGlobalLoading(getApiLoadingLabel(urlStr, method));
+  try {
+    return await _nativeFetch(input, init);
+  } finally {
+    activeApiLoads = Math.max(0, activeApiLoads - 1);
+    syncGlobalLoading();
+  }
+};
+
+// ============================================================================
 // App State
 // ============================================================================
 const state = {
@@ -2084,4 +2194,8 @@ if (elSkatersDropzone && elSkatersFileInput) {
 
 // Boot
 applyTranslations();
-loadCatalog();
+syncGlobalLoading(tr('Loading character catalog...', 'Cargando catálogo de personajes...'));
+loadCatalog().finally(() => {
+  initialBootPending = false;
+  syncGlobalLoading();
+});

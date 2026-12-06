@@ -82,8 +82,8 @@
     <!-- Center: Interactive 3D Viewport -->
     <section class="viewport-panel" aria-label="3D Viewport">
       <div id="viewport-canvas-wrap" class="viewport-wrap">
-        <div id="viewport-loading" class="viewport-overlay hidden">
-          <div class="spinner"></div>
+        <div id="viewport-loading" class="viewport-overlay hidden" role="status" aria-live="polite">
+          <progress class="loading-spinner" aria-label="Loading"></progress>
           <span id="viewport-loading-text" data-i18n="viewport.loading">Loading vanilla model...</span>
         </div>
         <div class="viewport-hud-top">
@@ -484,6 +484,14 @@
       </div>
     </section>
   </main>
+
+  <div id="global-loading" class="global-loading-overlay" role="status" aria-live="polite" aria-busy="true">
+    <div class="global-loading-card">
+      <progress class="loading-spinner loading-spinner-lg" aria-label="Loading"></progress>
+      <strong id="global-loading-title" class="global-loading-title">Loading Mod Studio...</strong>
+      <span id="global-loading-sub" class="global-loading-sub">First-time asset extraction &amp; indexing may take a few seconds...</span>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
