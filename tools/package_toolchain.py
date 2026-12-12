@@ -33,6 +33,8 @@ HOST_ONLY_SO_PREFIXES = (
     "libutil.so.",
     "libanl.so.",
     "libnsl.so.",
+    "libstdc++.so.",
+    "libgcc_s.so.",
     "libvulkan.so.",
     "libGL",
     "libEGL",
@@ -232,9 +234,20 @@ def build_toolchain_tree(stage: Path, llvm_ver: int, gcc_ver: int) -> None:
     for pat in lib_patterns:
         copy_lib_with_symlinks(host_lib, pat, sr_lib)
 
-    # GCC 13 CRT & static helpers
+    # GCC 13 CRT, shared linker scripts (libgcc_s.so, libstdc++.so) & static helpers
     host_gcc = Path(f"/usr/lib/gcc/x86_64-linux-gnu/{gcc_ver}")
-    for pat in ("crt*.o", "libgcc.a", "libgcc_eh.a", "libstdc++.a", "libstdc++fs.a", "libsupc++.a"):
+    for pat in (
+        "crt*.o",
+        "libgcc.a",
+        "libgcc_eh.a",
+        "libgcc_s.so*",
+        "libstdc++.so*",
+        "libstdc++.a",
+        "libstdc++fs.a",
+        "libsupc++.a",
+        "libatomic.so*",
+        "libatomic.a",
+    ):
         copy_lib_with_symlinks(host_gcc, pat, sr_gcc)
 
     # Collect transitive shared library deps of FFmpeg + OpenSSL + zlib for both linking & runtime_libs
