@@ -326,7 +326,7 @@ def build_toolchain_tree(stage: Path, llvm_ver: int, gcc_ver: int) -> None:
     pc_dst = sr_lib / "pkgconfig"
     pc_dst.mkdir(parents=True, exist_ok=True)
     host_pc = host_lib / "pkgconfig"
-    for pc_name in ("libavformat.pc", "libavcodec.pc", "libswresample.pc", "libavutil.pc", "openssl.pc", "libcrypto.pc", "zlib.pc"):
+    for pc_name in ("libavformat.pc", "libavcodec.pc", "libswresample.pc", "libavutil.pc", "openssl.pc", "libssl.pc", "libcrypto.pc", "zlib.pc"):
         src_pc = host_pc / pc_name
         if not src_pc.is_file():
             continue
@@ -435,7 +435,9 @@ def run_smoke_test(stage: Path) -> None:
             "#include <iostream>\n"
             "#include <openssl/sha.h>\n"
             "#include <zlib.h>\n"
-            'extern "C" { #include <libavformat/avformat.h> }\n'
+            'extern "C" {\n'
+            "#include <libavformat/avformat.h>\n"
+            "}\n"
             "std::expected<int, int> ok() { return 42; }\n"
             "int main() {\n"
             "  unsigned char digest[SHA_DIGEST_LENGTH]{};\n"
