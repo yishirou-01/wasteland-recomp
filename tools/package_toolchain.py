@@ -99,7 +99,24 @@ def copy_lib_with_symlinks(lib_dir: Path, pattern: str, dst_dir: Path) -> list[P
     copied: list[Path] = []
     for p in sorted(lib_dir.glob(pattern)):
         dst = dst_dir / p.name
-        copy_entry(p, dst)
+        if p.is_symlink():
+            target = os.readlink(p)
+            # Rewrite absolute /lib/x86_64-linux-gnu/X or /usr/lib/x86_64-linux-gnu/X
+            # symlinks to relative paths so the sysroot works on non-Debian distros (SteamOS/Arch/Fedora).
+            for prefix in ("/lib/x86_64-linux-gnu/", "/usr/lib/x86_64-linux-gnu/"):
+                if target.startswith(prefix):
+                    rel_name = target[len(prefix):]
+                    if dst_dir.name == "x86_64-linux-gnu":
+                        target = rel_name
+                    else:
+                        target = f"../../../x86_64-linux-gnu/{rel_name}"
+                    break
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if dst.exists() or dst.is_symlink():
+                dst.unlink()
+            os.symlink(target, dst)
+        else:
+            copy_entry(p, dst)
         copied.append(dst)
     return copied
 
@@ -206,6 +223,9 @@ def build_toolchain_tree(stage: Path, llvm_ver: int, gcc_ver: int) -> None:
         copy_entry(hdr, sr_inc / hdr.name)
 
     # 4. Sysroot libraries: glibc CRT, libstdc++, libgcc, FFmpeg, OpenSSL, zlib
+    # Check BOTH /lib/x86_64-linux-gnu and /usr/lib/x86_64-linux-gnu because Ubuntu 22.04
+    # Docker images are not always usrmerged (libgcc_s.so.1, libc.so.6 live in /lib/...).
+    host_lib_dirs = [Path("/lib/x86_64-linux-gnu"), Path("/usr/lib/x86_64-linux-gnu")]
     host_lib = Path("/usr/lib/x86_64-linux-gnu")
     lib_patterns = [
         "crt*.o",
@@ -231,8 +251,10 @@ def build_toolchain_tree(stage: Path, llvm_ver: int, gcc_ver: int) -> None:
         "libssl.so*",
         "libz.so*",
     ]
-    for pat in lib_patterns:
-        copy_lib_with_symlinks(host_lib, pat, sr_lib)
+    for hdir in host_lib_dirs:
+        if hdir.is_dir():
+            for pat in lib_patterns:
+                copy_lib_with_symlinks(hdir, pat, sr_lib)
 
     # GCC 13 CRT, shared linker scripts (libgcc_s.so, libstdc++.so) & static helpers
     host_gcc = Path(f"/usr/lib/gcc/x86_64-linux-gnu/{gcc_ver}")
@@ -249,6 +271,12 @@ def build_toolchain_tree(stage: Path, llvm_ver: int, gcc_ver: int) -> None:
         "libatomic.a",
     ):
         copy_lib_with_symlinks(host_gcc, pat, sr_gcc)
+
+    # Sanity-check that libgcc_s.so.1 & libgcc_s.so are present in sysroot
+    if not (sr_lib / "libgcc_s.so.1").exists():
+        raise RuntimeError("libgcc_s.so.1 not found in /lib/x86_64-linux-gnu or /usr/lib/x86_64-linux-gnu")
+    if not (sr_gcc / "libgcc_s.so").exists() and not (sr_lib / "libgcc_s.so").exists():
+        os.symlink("libgcc_s.so.1", sr_lib / "libgcc_s.so")
 
     # Collect transitive shared library deps of FFmpeg + OpenSSL + zlib for both linking & runtime_libs
     direct_runtime_targets = [
