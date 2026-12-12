@@ -1,4 +1,4 @@
-name: Build & Publish Prebuilt ReXGlue SDK
+name: Build & Publish Prebuilt SDK & Portable Toolchain
 
 on:
   release:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional GitHub Release tag to attach the SDK archive to (leave empty for artifact only)"
+        description: "Optional GitHub Release tag to attach the archives to (leave empty for artifact only)"
         required: false
         default: ""
 
@@ -16,25 +16,45 @@ permissions:
 env:
   SDK_REPO: https://github.com/rexglue/rexglue-sdk.git
   SDK_COMMIT: c94f5ebdcb3c9d1a460ca48e04f9758448f8d518
+  DEBIAN_FRONTEND: noninteractive
 
 jobs:
   # ============================================================================
-  # Linux x86_64 (built on Ubuntu 24.04: Clang 20 C++23 + CMake 3.28 + glibc 2.39)
+  # 1. ReXGlue Native Vulkan SDK (Ubuntu 22.04 container: glibc 2.35 floor)
+  #    Matches upstream ReXGlue's glibc 2.35 floor for SteamOS / Debian 12+ / Arch / Fedora
   # ============================================================================
   build-sdk-linux-amd64:
     runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:22.04
     steps:
+      - name: Bootstrap Ubuntu 22.04 container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl wget gnupg git software-properties-common lsb-release
+          git config --global --add safe.directory '*'
+
       - name: Checkout Wasteland Recomp
         uses: actions/checkout@v4
 
-      - name: Install build dependencies & Clang 20
-        env:
-          DEBIAN_FRONTEND: noninteractive
+      - name: Install Clang 20, CMake (Kitware), GCC 13 libstdc++, and Vulkan/SDL3 deps
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            git cmake ninja-build wget gnupg lsb-release software-properties-common \
-            pkg-config python3 xz-utils patchelf \
+          # Kitware repo for CMake >= 3.25 (Ubuntu 22.04 ships 3.22)
+          wget -qO- https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor -o /usr/share/keyrings/kitware.gpg
+          echo "deb [signed-by=/usr/share/keyrings/kitware.gpg] https://apt.kitware.com/ubuntu/ jammy main" > /etc/apt/sources.list.d/kitware.list
+
+          # Toolchain PPA for libstdc++-13 (C++23 <format> & <expected>)
+          add-apt-repository -y ppa:ubuntu-toolchain-r/test
+
+          # Clang 20 + LLD 20
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x /tmp/llvm.sh
+          /tmp/llvm.sh 20
+
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            cmake ninja-build g++-13 clang-20 lld-20 pkg-config python3 xz-utils patchelf \
             libvulkan-dev \
             libx11-dev libx11-xcb-dev libxcb1-dev libxext-dev libxcursor-dev \
             libxi-dev libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev \
@@ -45,12 +65,6 @@ jobs:
             libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
             libgtk-3-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
             libdbus-1-dev libudev-dev
-
-          # ReXGlue SDK uses C++23 std::expected (requires Clang 19+/20 with libstdc++ >= 13)
-          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
-          chmod +x /tmp/llvm.sh
-          sudo /tmp/llvm.sh 20
-          sudo apt-get install -y --no-install-recommends clang-20 lld-20
 
       - name: Clone & patch ReXGlue SDK
         run: |
@@ -113,7 +127,7 @@ jobs:
             --out-dir dist \
             --strip
 
-      - name: Upload workflow artifact
+      - name: Upload SDK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: rexglue-sdk-linux-amd64
@@ -123,22 +137,67 @@ jobs:
 
       - name: Attach SDK archive to GitHub Release
         if: github.event_name == 'release' || inputs.release_tag != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ github.event.release.tag_name || inputs.release_tag }}"
-          gh release upload "$TAG" \
-            dist/rexglue-sdk-linux-amd64.tar.xz \
-            dist/rexglue-sdk-linux-amd64.tar.xz.sha256 \
-            --clobber
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name || inputs.release_tag }}
+          files: |
+            dist/rexglue-sdk-linux-amd64.tar.xz
+            dist/rexglue-sdk-linux-amd64.tar.xz.sha256
 
   # ============================================================================
-  # Future Windows x86_64 target (ready to enable when Windows port lands)
-  # Produces: rexglue-sdk-windows-amd64.zip + rexglue-sdk-windows-amd64.zip.sha256
+  # 2. Portable C++23 Toolchain + Sysroot (Ubuntu 22.04 container: glibc 2.35)
+  #    Enables zero-sudo, zero-pacman local recompilation on SteamOS / Steam Deck
   # ============================================================================
-  # build-sdk-windows-amd64:
-  #   runs-on: windows-2022
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - ... build ReXGlue SDK with MSVC/Clang-CL + Vulkan SDK ...
-  #     - run: python tools/package_sdk.py --platform windows-amd64 --sdk-dir rexglue_sdk/windows-amd64 --license .sdk_src/rexglue-sdk-src/LICENSE --out-dir dist
+  build-toolchain-linux-amd64:
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:22.04
+    steps:
+      - name: Bootstrap Ubuntu 22.04 container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl wget gnupg git software-properties-common lsb-release
+          git config --global --add safe.directory '*'
+
+      - name: Checkout Wasteland Recomp
+        uses: actions/checkout@v4
+
+      - name: Install Clang 20, CMake (Kitware), Ninja, GCC 13 libstdc++, and THAW build libs
+        run: |
+          wget -qO- https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor -o /usr/share/keyrings/kitware.gpg
+          echo "deb [signed-by=/usr/share/keyrings/kitware.gpg] https://apt.kitware.com/ubuntu/ jammy main" > /etc/apt/sources.list.d/kitware.list
+
+          add-apt-repository -y ppa:ubuntu-toolchain-r/test
+
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x /tmp/llvm.sh
+          /tmp/llvm.sh 20
+
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            cmake ninja-build g++-13 clang-20 lld-20 pkg-config python3 xz-utils patchelf \
+            libc6-dev linux-libc-dev \
+            libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
+            libssl-dev zlib1g-dev
+
+      - name: Package & smoke-test portable toolchain
+        run: |
+          python3 tools/package_toolchain.py --out-dir dist --llvm-version 20 --gcc-version 13
+
+      - name: Upload Toolchain workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasteland-toolchain-linux-amd64
+          path: |
+            dist/wasteland-toolchain-linux-amd64.tar.xz
+            dist/wasteland-toolchain-linux-amd64.tar.xz.sha256
+
+      - name: Attach Toolchain archive to GitHub Release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name || inputs.release_tag }}
+          files: |
+            dist/wasteland-toolchain-linux-amd64.tar.xz
+            dist/wasteland-toolchain-linux-amd64.tar.xz.sha256

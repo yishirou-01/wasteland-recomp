@@ -2182,6 +2182,12 @@ void Attach(rex::ui::ImGuiDrawer* drawer, rex::ui::Window* window,
     g_state.dialog->set_visible(true);
   }
 
+  // Ensure saved fullscreen preference from thaw_config.toml is applied even if
+  // the windowing backend created the initial window before cvar sync.
+  if (window && rex::cvar::Query<bool>("fullscreen") && !window->IsFullscreen()) {
+    window->SetFullscreen(true);
+  }
+
   REXLOG_INFO("THAW: modern F1 settings menu ready (effective scale {:.1f}x).",
               EffectiveResScale());
 }

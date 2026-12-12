@@ -119,11 +119,12 @@ if [ "$have_present_effect" -eq 0 ]; then
     fi
 fi
 
-# Default to a large window so screenshots are useful without maximizing.
+# Default window size when not specified on CLI.
+# Do NOT force --fullscreen=false here: CLI flags override thaw_config.toml,
+# which would erase the user's saved Fullscreen setting from the F1 menu.
 window_args=()
 if [ "$have_window_width" -eq 0 ]; then window_args+=(--window_width=1920); fi
 if [ "$have_window_height" -eq 0 ]; then window_args+=(--window_height=1080); fi
-if [ "$have_fullscreen" -eq 0 ]; then window_args+=(--fullscreen=false); fi
 
 exec "$REXGLUE_BUILD/thaw" \
     --game_data_root="$GAME_DATA" \
