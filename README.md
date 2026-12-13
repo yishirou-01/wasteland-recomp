@@ -70,14 +70,14 @@ You must own and provide your own Xbox 360 disc dump (`.iso`):
 
 #### Option A: AppImage (Steam Deck & Linux Desktops — Easiest)
 
-1. Download **`WastelandRecomp-<version>-linux-x86_64.AppImage`** from **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
+1. Download **`WastelandRecomp-<version>-x86_64.AppImage`** from **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
 2. Mark it executable (*Properties → Permissions → Is executable*, or `chmod +x WastelandRecomp-*.AppImage`).
 3. Double-click it to open the launcher, select your Xbox 360 `.iso` via **Browse ISO...**, and click **Install & Setup THAW** (one-time ~1–2 min local recompilation).
 4. **Steam Deck / Steam / Lutris / Heroic:**
    - **Steam Deck:** In Desktop Mode, *Steam → Games → Add a Non-Steam Game → Browse* and pick the AppImage. In **Game Mode**, once installed, it automatically skips the launcher UI and boots straight into THAW!
    - **Steam (Desktop), Lutris, or Heroic:** Pass **`game`** as a launch argument to skip the launcher UI and start the game directly:
      ```bash
-     ./WastelandRecomp-<version>-linux-x86_64.AppImage game
+     ./WastelandRecomp-<version>-x86_64.AppImage game
      ```
    - Other CLI modes: `launcher` (force launcher window) or `mod-studio` (open THAW Mod Studio directly).
 
@@ -241,14 +241,14 @@ Debés contar con tu propia copia volcada del disco de Xbox 360 (`.iso`):
 
 #### Opción A: AppImage (Steam Deck y PC Linux — La más fácil)
 
-1. Descargá **`WastelandRecomp-<version>-linux-x86_64.AppImage`** desde **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
+1. Descargá **`WastelandRecomp-<version>-x86_64.AppImage`** desde **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
 2. Marcalo como ejecutable (*Propiedades → Permisos → Es ejecutable*, o `chmod +x WastelandRecomp-*.AppImage`).
 3. Hacé doble clic para abrir el lanzador, seleccioná tu `.iso` de Xbox 360 con **Buscar ISO...** y tocá **Instalar y Configurar THAW** (recompilación local única de ~1–2 min).
 4. **Steam Deck / Steam / Lutris / Heroic:**
    - **Steam Deck:** en Modo Escritorio, *Steam → Juegos → Añadir un producto que no es de Steam → Buscar* y elegí el AppImage. En **Modo Juego (Game Mode)**, una vez instalado, salta automáticamente el lanzador y entra directo a THAW.
    - **Steam (PC), Lutris o Heroic:** pasá **`game`** como argumento de lanzamiento para entrar directo al juego sin mostrar el lanzador:
      ```bash
-     ./WastelandRecomp-<version>-linux-x86_64.AppImage game
+     ./WastelandRecomp-<version>-x86_64.AppImage game
      ```
    - Otros modos por consola: `launcher` (forzar ventana del lanzador) o `mod-studio` (abrir THAW Mod Studio directo).
 

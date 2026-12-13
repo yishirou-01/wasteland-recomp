@@ -140,7 +140,8 @@ def build_tar_zst(stage: Path, out_dir: Path, version: str) -> Path:
 
 
 def build_appimage(stage: Path, out_dir: Path, version: str, appimagetool: Path) -> Path:
-    appimage_name = f"WastelandRecomp-{version}-linux-x86_64.AppImage"
+    # Follow AppImageHub naming convention: omit 'linux' (e.g. WastelandRecomp-1.1.1-x86_64.AppImage)
+    appimage_name = f"WastelandRecomp-{version}-x86_64.AppImage"
     appimage_path = out_dir / appimage_name
 
     with tempfile.TemporaryDirectory(prefix="wr_appdir_") as tmp:

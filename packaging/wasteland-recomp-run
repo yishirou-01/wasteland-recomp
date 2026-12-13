@@ -32,7 +32,6 @@ use_bundled_python() {
     export THAW_PYTHON="$BUNDLED_PYTHON"
     export PYTHONHOME="$APP_DIR/python"
     export PYTHONNOUSERSITE=1
-    export THAW_NO_XCURSOR=1
     for d in "$APP_DIR/python/lib"/tcl8.*; do
         [ -d "$d" ] && export TCL_LIBRARY="$d" && break
     done
@@ -42,20 +41,14 @@ use_bundled_python() {
 }
 
 use_launcher_python() {
-    if command -v python3 >/dev/null 2>&1 && python3 -c "import tkinter" >/dev/null 2>&1; then
-        unset PYTHONHOME TCL_LIBRARY TK_LIBRARY THAW_NO_XCURSOR
-        export LAUNCHER_PYTHON="$(command -v python3)"
-    elif [ -x "$BUNDLED_PYTHON" ]; then
+    # Bundled Python 3.10 + dynamic Tcl/Tk (links host libX11.so.6 directly — zero XCB conflicts)
+    if [ -x "$BUNDLED_PYTHON" ]; then
         use_bundled_python
         export LAUNCHER_PYTHON="$BUNDLED_PYTHON"
-    else
-        export LAUNCHER_PYTHON="python3"
-    fi
-
-    # Mod Studio always prefers bundled Python (has Pillow + NumPy preinstalled)
-    if [ -x "$BUNDLED_PYTHON" ]; then
         export THAW_MODSTUDIO_PYTHON="$BUNDLED_PYTHON"
         export THAW_BUNDLED_PYTHON_HOME="$APP_DIR/python"
+    else
+        export LAUNCHER_PYTHON="python3"
     fi
 }
 

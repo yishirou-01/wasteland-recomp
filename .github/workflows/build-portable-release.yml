@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version label (e.g. 1.1.0)"
+        description: "Release version label (e.g. 1.1.1)"
         required: false
-        default: "1.1.0"
+        default: "1.1.1"
       release_tag:
         description: "Optional GitHub Release tag to attach AppImage + tar.zst to (leave empty for artifact only)"
         required: false
@@ -18,35 +18,32 @@ permissions:
   contents: write
 
 env:
-  # Astral python-build-standalone (glibc 2.28+, includes Tcl/Tk for tkinter)
-  PYTHON_STANDALONE_URL: https://github.com/astral-sh/python-build-standalone/releases/download/20250317/cpython-3.12.9+20250317-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+  DEBIAN_FRONTEND: noninteractive
   APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 
 jobs:
   build-portable-linux-x86_64:
     runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:22.04
     steps:
+      - name: Bootstrap Ubuntu 22.04 container (glibc 2.35)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git zstd squashfs-tools patchelf \
+            python3 python3-pip python3-tk xvfb xauth libglib2.0-0
+          git config --global --add safe.directory '*'
+
       - name: Checkout Wasteland Recomp
         uses: actions/checkout@v4
 
-      - name: Install packaging tools (zstd, squashfs-tools)
+      - name: Bundle relocatable Python 3.10 + dynamic Tcl/Tk + Pillow + NumPy
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zstd squashfs-tools curl
-
-      - name: Prepare standalone Python 3.12 (tkinter + Pillow + NumPy)
-        run: |
-          mkdir -p /tmp/py_bundle
-          curl -fSL "${PYTHON_STANDALONE_URL}" -o /tmp/python-standalone.tar.gz
-          tar -xzf /tmp/python-standalone.tar.gz -C /tmp/py_bundle
-          /tmp/py_bundle/python/bin/python3 -m pip install --no-cache-dir pillow numpy
-          # Strip pip/test caches to keep the bundle lean
-          rm -rf /tmp/py_bundle/python/lib/python3.12/test \
-                 /tmp/py_bundle/python/lib/python3.12/idlelib \
-                 /tmp/py_bundle/python/lib/python3.12/ensurepip \
-                 /tmp/py_bundle/python/share
-          find /tmp/py_bundle/python -type d -name "__pycache__" -exec rm -rf {} + || true
-          /tmp/py_bundle/python/bin/python3 -c "import tkinter, PIL, numpy; print('Standalone Python OK:', PIL.__version__, numpy.__version__)"
+          python3 tools/bundle_python_tk.py --out-dir /tmp/py_bundle
+          PYTHONHOME=/tmp/py_bundle PYTHONNOUSERSITE=1 \
+            TCL_LIBRARY=/tmp/py_bundle/lib/tcl8.6 TK_LIBRARY=/tmp/py_bundle/lib/tk8.6 \
+            /tmp/py_bundle/bin/python3 -c "import tkinter, PIL, numpy; print('Bundled Python OK:', PIL.__version__, numpy.__version__)"
 
       - name: Download appimagetool
         run: |
@@ -55,19 +52,31 @@ jobs:
 
       - name: Package .tar.zst & .AppImage
         run: |
-          RAW_VER="${{ github.event.release.tag_name || inputs.release_tag || inputs.version || '1.1.0' }}"
+          RAW_VER="${{ github.event.release.tag_name || inputs.release_tag || inputs.version || '1.1.1' }}"
           VER="${RAW_VER#v}"
-          /tmp/py_bundle/python/bin/python3 tools/package_release.py \
+          PYTHONHOME=/tmp/py_bundle PYTHONNOUSERSITE=1 \
+            /tmp/py_bundle/bin/python3 tools/package_release.py \
             --version "$VER" \
-            --python-dir /tmp/py_bundle/python \
+            --python-dir /tmp/py_bundle \
             --appimagetool /tmp/appimagetool \
             --out-dir dist
           ls -lh dist/
 
-      - name: Smoke-test AppImage
+      - name: Smoke-test AppImage (CLI + real Xvfb GUI window launch)
         run: |
-          APPIMG="$(ls dist/WastelandRecomp-*-linux-x86_64.AppImage | head -n 1)"
+          APPIMG="$(ls dist/WastelandRecomp-*-x86_64.AppImage | head -n 1)"
           "$APPIMG" --appimage-extract-and-run --help
+          # Verify GUI opens cleanly under Xvfb using ONLY bundled Python/Tk (matching AppImageHub test)
+          set +e
+          THAW_FORCE_BUNDLED_PYTHON=1 timeout 6s xvfb-run -a "$APPIMG" --appimage-extract-and-run launcher
+          RC=$?
+          set -e
+          # Exit code 124 = stayed open for full 6s without crashing (PASS!)
+          if [ "$RC" -ne 124 ]; then
+            echo "ERROR: AppImage GUI exited early with code $RC!" >&2
+            exit 1
+          fi
+          echo "AppImage GUI Xvfb smoke test PASSED (stayed alive cleanly for 6s)!"
 
       - name: Upload portable release artifacts
         uses: actions/upload-artifact@v4
