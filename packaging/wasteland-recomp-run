@@ -33,7 +33,23 @@ use_bundled_python() {
     export PYTHONHOME="$APP_DIR/python"
     export PYTHONNOUSERSITE=1
     for d in "$APP_DIR/python/lib"/python*/dist-packages; do
-        [ -d "$d" ] && export PYTHONPATH="$d" && break
+        if [ -d "$d" ]; then
+            export PYTHONPATH="$d"
+            # Ubuntu's OpenSSL defaults to /usr/lib/ssl/certs which does not exist on SteamOS/Arch/Fedora
+            if [ -z "${SSL_CERT_FILE:-}" ]; then
+                for ca in "$d/certifi/cacert.pem" \
+                          /etc/ssl/certs/ca-certificates.crt \
+                          /etc/pki/tls/certs/ca-bundle.crt \
+                          /etc/ssl/ca-bundle.pem \
+                          /etc/ssl/cert.pem; do
+                    if [ -f "$ca" ]; then
+                        export SSL_CERT_FILE="$ca"
+                        break
+                    fi
+                done
+            fi
+            break
+        fi
     done
     for d in "$APP_DIR/python/lib"/tcl8.*; do
         [ -d "$d" ] && export TCL_LIBRARY="$d" && break

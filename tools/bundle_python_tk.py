@@ -121,13 +121,13 @@ def main() -> int:
         if src_sub.is_dir():
             shutil.copytree(src_sub, lib_dir / sub, symlinks=True, dirs_exist_ok=True)
 
-    # 4. Install Pillow & NumPy into bundled site-packages (isolated from host)
+    # 4. Install Pillow, NumPy & certifi (Mozilla CA bundle for cross-distro SSL on SteamOS/Arch/Fedora)
     subprocess.run(
         [
             str(py_src), "-m", "pip", "install",
             "--no-cache-dir",
             "--target", str(site_dst),
-            "pillow", "numpy",
+            "pillow", "numpy", "certifi",
         ],
         check=True,
     )

@@ -17,6 +17,7 @@ import re
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -67,6 +68,27 @@ TOOLCHAIN_PREFIX = (INSTALL_ROOT / "toolchain" / PLATFORM_ID) if os.environ.get(
 THAW_BUILD = (DATA_DIR / "build") if (DATA_DIR != ROOT) else (ROOT / "thaw_rexglue" / "build")
 THAW_BIN = THAW_BUILD / ("thaw.exe" if IS_WINDOWS else "thaw")
 LOGO_PATH = ROOT / "tools" / "mod_studio" / "static" / "assets" / "logo-wasteland.png"
+
+
+def _make_ssl_context() -> ssl.SSLContext:
+    """Create an SSLContext that finds CA certificates on Ubuntu, Fedora, Arch & SteamOS."""
+    for cand in (
+        os.environ.get("SSL_CERT_FILE", ""),
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+    ):
+        if cand and Path(cand).is_file():
+            return ssl.create_default_context(cafile=cand)
+    try:
+        import certifi  # type: ignore
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+SSL_CTX = _make_ssl_context()
 
 
 def compute_sdk_fingerprint() -> str:
@@ -737,7 +759,7 @@ class ThawLauncher(tk.Tk):
                 headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
                 method="HEAD",
             )
-            with urllib.request.urlopen(req, timeout=5) as resp:
+            with urllib.request.urlopen(req, timeout=5, context=SSL_CTX) as resp:
                 final_url = resp.geturl()
             m = re.search(r"/releases/tag/([^/?#]+)", final_url)
             tag = m.group(1).strip() if m else ""
@@ -911,7 +933,7 @@ class ThawLauncher(tk.Tk):
         expected_sha = ""
         try:
             req = urllib.request.Request(sha_url, headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"})
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=10, context=SSL_CTX) as resp:
                 expected_sha = resp.read().decode("utf-8", errors="ignore").strip().split()[0].lower()
         except Exception:
             expected_sha = ""
@@ -924,7 +946,7 @@ class ThawLauncher(tk.Tk):
                     archive_url,
                     headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
                 )
-                with urllib.request.urlopen(req, timeout=60) as resp:
+                with urllib.request.urlopen(req, timeout=60, context=SSL_CTX) as resp:
                     total = int(resp.headers.get("Content-Length") or 0)
                     done = 0
                     h = hashlib.sha256()
@@ -1045,7 +1067,7 @@ class ThawLauncher(tk.Tk):
         expected_sha = ""
         try:
             req = urllib.request.Request(sha_url, headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"})
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=10, context=SSL_CTX) as resp:
                 expected_sha = resp.read().decode("utf-8", errors="ignore").strip().split()[0].lower()
         except Exception:
             expected_sha = ""
@@ -1058,7 +1080,7 @@ class ThawLauncher(tk.Tk):
                     archive_url,
                     headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
                 )
-                with urllib.request.urlopen(req, timeout=120) as resp:
+                with urllib.request.urlopen(req, timeout=120, context=SSL_CTX) as resp:
                     total = int(resp.headers.get("Content-Length") or 0)
                     done = 0
                     h = hashlib.sha256()
