@@ -1,0 +1,91 @@
+name: Build & Publish Portable Linux & Steam Deck Release (AppImage + tar.zst)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version label (e.g. 1.1.0)"
+        required: false
+        default: "1.1.0"
+      release_tag:
+        description: "Optional GitHub Release tag to attach AppImage + tar.zst to (leave empty for artifact only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  # Astral python-build-standalone (glibc 2.28+, includes Tcl/Tk for tkinter)
+  PYTHON_STANDALONE_URL: https://github.com/astral-sh/python-build-standalone/releases/download/20250317/cpython-3.12.9+20250317-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+  APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+
+jobs:
+  build-portable-linux-x86_64:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Wasteland Recomp
+        uses: actions/checkout@v4
+
+      - name: Install packaging tools (zstd, squashfs-tools)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd squashfs-tools curl
+
+      - name: Prepare standalone Python 3.12 (tkinter + Pillow + NumPy)
+        run: |
+          mkdir -p /tmp/py_bundle
+          curl -fSL "${PYTHON_STANDALONE_URL}" -o /tmp/python-standalone.tar.gz
+          tar -xzf /tmp/python-standalone.tar.gz -C /tmp/py_bundle
+          /tmp/py_bundle/python/bin/python3 -m pip install --no-cache-dir pillow numpy
+          # Strip pip/test caches to keep the bundle lean
+          rm -rf /tmp/py_bundle/python/lib/python3.12/test \
+                 /tmp/py_bundle/python/lib/python3.12/idlelib \
+                 /tmp/py_bundle/python/lib/python3.12/ensurepip \
+                 /tmp/py_bundle/python/share
+          find /tmp/py_bundle/python -type d -name "__pycache__" -exec rm -rf {} + || true
+          /tmp/py_bundle/python/bin/python3 -c "import tkinter, PIL, numpy; print('Standalone Python OK:', PIL.__version__, numpy.__version__)"
+
+      - name: Download appimagetool
+        run: |
+          curl -fSL "${APPIMAGETOOL_URL}" -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+
+      - name: Package .tar.zst & .AppImage
+        run: |
+          RAW_VER="${{ github.event.release.tag_name || inputs.release_tag || inputs.version || '1.1.0' }}"
+          VER="${RAW_VER#v}"
+          /tmp/py_bundle/python/bin/python3 tools/package_release.py \
+            --version "$VER" \
+            --python-dir /tmp/py_bundle/python \
+            --appimagetool /tmp/appimagetool \
+            --out-dir dist
+          ls -lh dist/
+
+      - name: Smoke-test AppImage
+        run: |
+          APPIMG="$(ls dist/WastelandRecomp-*-linux-x86_64.AppImage | head -n 1)"
+          "$APPIMG" --appimage-extract-and-run --help
+
+      - name: Upload portable release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasteland-recomp-portable-linux-x86_64
+          path: |
+            dist/WastelandRecomp-*.tar.zst
+            dist/WastelandRecomp-*.tar.zst.sha256
+            dist/WastelandRecomp-*.AppImage
+            dist/WastelandRecomp-*.AppImage.sha256
+
+      - name: Attach portable archives to GitHub Release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name || inputs.release_tag }}
+          files: |
+            dist/WastelandRecomp-*.tar.zst
+            dist/WastelandRecomp-*.tar.zst.sha256
+            dist/WastelandRecomp-*.AppImage
+            dist/WastelandRecomp-*.AppImage.sha256

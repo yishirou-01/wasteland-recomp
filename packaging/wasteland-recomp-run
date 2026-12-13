@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Wasteland Recomp — Portable launch wrapper (used by .desktop, install.sh, and AppImage AppRun)
+set -euo pipefail
+
+# Resolve the program directory:
+# - Inside an AppImage, APPDIR points to the mounted read-only AppDir (app files live in $APPDIR/usr/share/wasteland-recomp).
+# - Inside ~/.local/opt/wasteland-recomp/bin/wasteland-recomp-run, app files live in ../current.
+# - Otherwise, fall back to the directory containing this script.
+if [ -n "${APPDIR:-}" ] && [ -d "${APPDIR}/usr/share/wasteland-recomp" ]; then
+    APP_DIR="${APPDIR}/usr/share/wasteland-recomp"
+else
+    SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    if [ -d "${SELF_DIR}/../current" ]; then
+        APP_DIR="$(readlink -f "${SELF_DIR}/../current")"
+    else
+        APP_DIR="$SELF_DIR"
+    fi
+fi
+
+export THAW_INSTALL_ROOT="${THAW_INSTALL_ROOT:-$HOME/.local/opt/wasteland-recomp}"
+export THAW_DATA_DIR="${THAW_DATA_DIR:-$HOME/.local/share/wasteland-recomp}"
+mkdir -p "$THAW_INSTALL_ROOT" "$THAW_DATA_DIR"
+
+# Prefer bundled standalone Python (includes tkinter, Pillow, NumPy — zero host Python deps on SteamOS)
+if [ -x "$APP_DIR/python/bin/python3" ]; then
+    export THAW_PYTHON="$APP_DIR/python/bin/python3"
+    export PYTHONHOME="$APP_DIR/python"
+    export PYTHONNOUSERSITE=1
+    # Ensure bundled Tcl/Tk libraries resolve cleanly regardless of mount path
+    for d in "$APP_DIR/python/lib"/tcl8.*; do
+        [ -d "$d" ] && export TCL_LIBRARY="$d" && break
+    done
+    for d in "$APP_DIR/python/lib"/tk8.*; do
+        [ -d "$d" ] && export TK_LIBRARY="$d" && break
+    done
+else
+    export THAW_PYTHON="${THAW_PYTHON:-python3}"
+fi
+
+MODE="${1:-smart}"
+if [ "$#" -gt 0 ]; then
+    case "$1" in
+        smart|launcher|game|--play|mod-studio|--mod-studio|--help|-h)
+            shift
+            ;;
+        *)
+            MODE="game"
+            ;;
+    esac
+fi
+
+case "$MODE" in
+    --help|-h)
+        echo "Wasteland Recomp — Portable Launcher"
+        echo "Usage: wasteland-recomp-run [launcher|game|mod-studio]"
+        echo "  launcher    Open the graphical setup & launcher window"
+        echo "  game        Launch THAW directly (opens launcher if not set up yet)"
+        echo "  mod-studio  Start THAW Mod Studio and open it in your browser"
+        echo "  smart       Auto: launch game directly in Steam Game Mode, launcher in Desktop Mode"
+        exit 0
+        ;;
+    mod-studio|--mod-studio)
+        exec "$APP_DIR/thaw_mod_studio.sh" "$@"
+        ;;
+    game|--play)
+        if [ -x "$THAW_DATA_DIR/build/thaw" ] && [ -f "$THAW_DATA_DIR/extracted_iso/.thaw_verified" ]; then
+            exec "$APP_DIR/play_thaw_rexglue.sh" "$@"
+        fi
+        exec "$THAW_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
+        ;;
+    smart)
+        # In Steam Deck Game Mode (gamescope), jump straight into the game once installed
+        if [ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] || [ "${SteamGamepadUI:-0}" = "1" ]; then
+            if [ -x "$THAW_DATA_DIR/build/thaw" ] && [ -f "$THAW_DATA_DIR/extracted_iso/.thaw_verified" ]; then
+                exec "$APP_DIR/play_thaw_rexglue.sh" "$@"
+            fi
+        fi
+        exec "$THAW_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
+        ;;
+    launcher|*)
+        exec "$THAW_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
+        ;;
+esac
