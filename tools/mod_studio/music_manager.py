@@ -15,7 +15,8 @@ from urllib.parse import quote
 
 STUDIO_DIR = Path(__file__).resolve().parent
 REPO_ROOT = STUDIO_DIR.parents[1]
-MODS_MUSIC_DIR = REPO_ROOT / "mods" / "music"
+DATA_ROOT = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else REPO_ROOT
+MODS_MUSIC_DIR = DATA_ROOT / "mods" / "music"
 SLOTS_TOML_PATH = MODS_MUSIC_DIR / "slots.toml"
 
 VANILLA_TRACK_COUNT = 63

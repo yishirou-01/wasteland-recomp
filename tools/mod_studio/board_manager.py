@@ -9,6 +9,7 @@ Manages THAW skateboard deck graphics and grip tapes (extracted_iso/data/texture
 """
 from __future__ import annotations
 
+import os
 import shutil
 import struct
 import sys
@@ -18,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else REPO_ROOT
 TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -26,14 +28,14 @@ import thaw_formats as tf
 import compile_r17a as c17
 import hptex
 
-BOARDS_DIR = REPO_ROOT / "extracted_iso" / "data" / "textures" / "boards"
-COMPRESSED_DIR = REPO_ROOT / "extracted_iso" / "Compressed"
-COMPRESS_TOC_PATH = REPO_ROOT / "extracted_iso" / "data" / "compress.toc.xen"
-BOARDS_BACKUP_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_boards_backup"
-BOARDS_PAK_BACKUP_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_boards_paks"
-BOARDS_PNG_CACHE_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_boards_png"
-MODS_BOARDS_SRC_DIR = REPO_ROOT / "mods" / "boards" / "sources"
-MODS_TEX_DIR = REPO_ROOT / "mods" / "textures"
+BOARDS_DIR = DATA_ROOT / "extracted_iso" / "data" / "textures" / "boards"
+COMPRESSED_DIR = DATA_ROOT / "extracted_iso" / "Compressed"
+COMPRESS_TOC_PATH = DATA_ROOT / "extracted_iso" / "data" / "compress.toc.xen"
+BOARDS_BACKUP_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_boards_backup"
+BOARDS_PAK_BACKUP_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_boards_paks"
+BOARDS_PNG_CACHE_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_boards_png"
+MODS_BOARDS_SRC_DIR = DATA_ROOT / "mods" / "boards" / "sources"
+MODS_TEX_DIR = DATA_ROOT / "mods" / "textures"
 
 IMG_EXT_KEY = 0xDAD5E950
 HDBD_MAGIC = 0x48444244  # "HDBD" tag in D3DTexture dw[11] for per-board HD .hptex hook

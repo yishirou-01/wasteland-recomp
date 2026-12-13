@@ -2,12 +2,24 @@
 # Tony Hawk's American Wasteland (THAW) - ReXGlue Native Vulkan Port Launcher
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export THAW_ROOT="$SCRIPT_DIR"
-REXGLUE_BUILD="$SCRIPT_DIR/thaw_rexglue/build"
-REXGLUE_SDK_LIB="$SCRIPT_DIR/rexglue_sdk/linux-amd64/lib"
-GAME_DATA="$SCRIPT_DIR/extracted_iso"
+DATA_DIR="${THAW_DATA_DIR:-$SCRIPT_DIR}"
+export THAW_DATA_DIR="$DATA_DIR"
+export THAW_ROOT="$DATA_DIR"
 
-export LD_LIBRARY_PATH="$REXGLUE_BUILD:$REXGLUE_SDK_LIB:$LD_LIBRARY_PATH"
+if [ "$DATA_DIR" != "$SCRIPT_DIR" ]; then
+    REXGLUE_BUILD="$DATA_DIR/build"
+else
+    REXGLUE_BUILD="$SCRIPT_DIR/thaw_rexglue/build"
+fi
+
+if [ -n "${THAW_INSTALL_ROOT:-}" ]; then
+    REXGLUE_SDK_LIB="$THAW_INSTALL_ROOT/sdk/linux-amd64/lib"
+else
+    REXGLUE_SDK_LIB="$SCRIPT_DIR/rexglue_sdk/linux-amd64/lib"
+fi
+GAME_DATA="$DATA_DIR/extracted_iso"
+
+export LD_LIBRARY_PATH="$REXGLUE_BUILD:$REXGLUE_SDK_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 # One-time verification of extracted_iso/ (never requires the .iso after extraction).
 if [ ! -f "$GAME_DATA/.thaw_verified" ]; then

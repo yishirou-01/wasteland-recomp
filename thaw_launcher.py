@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import extract_xbox360_iso as xdvdfs  # noqa: E402
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 GITHUB_REPO = "yishirou-01/wasteland-recomp"
 GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
 GITHUB_LATEST_RELEASE_URL = f"{GITHUB_RELEASES_URL}/latest"
@@ -44,18 +44,25 @@ GITHUB_LATEST_DOWNLOAD = f"{GITHUB_RELEASES_URL}/latest/download"
 IS_WINDOWS = sys.platform == "win32"
 PLATFORM_ID = "windows-amd64" if IS_WINDOWS else "linux-amd64"
 SDK_ASSET_NAME = f"rexglue-sdk-{PLATFORM_ID}.{'zip' if IS_WINDOWS else 'tar.xz'}"
+TOOLCHAIN_ASSET_NAME = f"wasteland-toolchain-{PLATFORM_ID}.tar.xz"
 
 EXPECTED_XEX_SHA256 = "83f1f335eaf616a1df08f678b5bde6e8044baec9fbbe5d1533fbda6279bbb549"
 SDK_REPO = "https://github.com/rexglue/rexglue-sdk.git"
 SDK_COMMIT = "c94f5ebdcb3c9d1a460ca48e04f9758448f8d518"
 SDK_PATCH_PATH = ROOT / "sdk_patch" / "thaw-sdk-full.patch"
 
-GAME_DATA = ROOT / "extracted_iso"
+# Support both git-clone mode (everything in ROOT) and installed/AppImage mode
+# (read-only program in ROOT, shared SDK/toolchain in THAW_INSTALL_ROOT, user data in THAW_DATA_DIR).
+DATA_DIR = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else ROOT
+INSTALL_ROOT = Path(os.environ["THAW_INSTALL_ROOT"]).resolve() if os.environ.get("THAW_INSTALL_ROOT") else ROOT
+
+GAME_DATA = DATA_DIR / "extracted_iso"
 VERIFY_MARKER = GAME_DATA / ".thaw_verified"
-SDK_SRC = ROOT / ".sdk_src" / "rexglue-sdk-src"
-SDK_PREFIX = ROOT / "rexglue_sdk" / PLATFORM_ID
+SDK_SRC = INSTALL_ROOT / ".sdk_src" / "rexglue-sdk-src"
+SDK_PREFIX = (INSTALL_ROOT / "sdk" / PLATFORM_ID) if os.environ.get("THAW_INSTALL_ROOT") else (ROOT / "rexglue_sdk" / PLATFORM_ID)
 SDK_VERSION_FILE = SDK_PREFIX / ".sdk_version"
-THAW_BUILD = ROOT / "thaw_rexglue" / "build"
+TOOLCHAIN_PREFIX = (INSTALL_ROOT / "toolchain" / PLATFORM_ID) if os.environ.get("THAW_INSTALL_ROOT") else (ROOT / ".toolchain" / PLATFORM_ID)
+THAW_BUILD = (DATA_DIR / "build") if (DATA_DIR != ROOT) else (ROOT / "thaw_rexglue" / "build")
 THAW_BIN = THAW_BUILD / ("thaw.exe" if IS_WINDOWS else "thaw")
 LOGO_PATH = ROOT / "tools" / "mod_studio" / "static" / "assets" / "logo-wasteland.png"
 
@@ -102,10 +109,20 @@ def detect_linux_distro() -> tuple[str, str]:
             "libavformat-dev libavcodec-dev libswresample-dev libavutil-dev "
             "libssl-dev zlib1g-dev libvulkan-dev",
         )
-    if any(k in tags for k in ("arch", "manjaro", "endeavouros", "cachyos", "steamos")):
+    if "steamos" in tags:
         return (
             pretty,
-            "sudo pacman -S git cmake ninja clang python pkgconf ffmpeg openssl zlib vulkan-icd-loader",
+            "sudo steamos-readonly disable && sudo pacman-key --init && "
+            "sudo pacman-key --populate archlinux holo && "
+            "sudo pacman -Syu git cmake ninja clang base-devel pkgconf glibc linux-api-headers "
+            "python tk python-pillow python-numpy ffmpeg openssl zlib vulkan-icd-loader && "
+            "sudo steamos-readonly enable",
+        )
+    if any(k in tags for k in ("arch", "manjaro", "endeavouros", "cachyos")):
+        return (
+            pretty,
+            "sudo pacman -S git cmake ninja clang base-devel pkgconf python tk python-pillow python-numpy "
+            "ffmpeg openssl zlib vulkan-icd-loader",
         )
     if "suse" in tags:
         return (
@@ -624,10 +641,19 @@ class ThawLauncher(tk.Tk):
         self._stop_mod_studio()
         self.destroy()
 
+    def _child_env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        if DATA_DIR != ROOT:
+            env["THAW_DATA_DIR"] = str(DATA_DIR)
+        if INSTALL_ROOT != ROOT:
+            env["THAW_INSTALL_ROOT"] = str(INSTALL_ROOT)
+        env.setdefault("THAW_PYTHON", sys.executable)
+        return env
+
     def _launch_game(self) -> None:
         self._stop_mod_studio()
         self._append_log("[THAW] Launching game...")
-        subprocess.Popen([str(ROOT / "play_thaw_rexglue.sh")], cwd=str(ROOT))
+        subprocess.Popen([str(ROOT / "play_thaw_rexglue.sh")], cwd=str(ROOT), env=self._child_env())
         self.after(600, self.destroy)
 
     def _launch_mod_studio(self) -> None:
@@ -638,6 +664,7 @@ class ThawLauncher(tk.Tk):
             self.mod_studio_proc = subprocess.Popen(
                 [str(ROOT / "thaw_mod_studio.sh")],
                 cwd=str(ROOT),
+                env=self._child_env(),
                 start_new_session=True,
             )
         else:
@@ -712,17 +739,20 @@ class ThawLauncher(tk.Tk):
         for cmd in req_cmds:
             if shutil.which(cmd) is None:
                 missing.append(cmd)
-        if not IS_WINDOWS and shutil.which("pkg-config"):
-            libs = ["libavformat", "libavcodec", "libswresample", "libavutil", "openssl", "zlib"]
-            if need_sdk_source:
-                libs.extend(["x11-xcb", "wayland-client"])
-            for lib in libs:
-                if subprocess.run(
-                    ["pkg-config", "--exists", lib],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                ).returncode != 0:
-                    missing.append(f"{lib}-dev")
+        if not IS_WINDOWS:
+            if not Path("/usr/include/features.h").is_file():
+                missing.append("glibc-headers (features.h)")
+            if shutil.which("pkg-config"):
+                libs = ["libavformat", "libavcodec", "libswresample", "libavutil", "openssl", "zlib"]
+                if need_sdk_source:
+                    libs.extend(["x11-xcb", "wayland-client"])
+                for lib in libs:
+                    if subprocess.run(
+                        ["pkg-config", "--exists", lib],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    ).returncode != 0:
+                        missing.append(f"{lib}-dev")
         return missing
 
     def _start_setup(self, force_rebuild: bool = False) -> None:
@@ -736,26 +766,36 @@ class ThawLauncher(tk.Tk):
 
         need_sdk_source = bool(self.build_sdk_from_source_var.get())
         missing = self._check_dependencies(need_sdk_source=need_sdk_source)
+        use_portable_toolchain = False
         if missing:
-            if IS_WINDOWS:
-                install_hint = "Install Visual Studio 2022 (C++ Desktop), CMake, Ninja, and Vulkan SDK."
+            if not IS_WINDOWS and not need_sdk_source:
+                # Zero-sudo SteamOS / clean Linux path: download portable C++23 toolchain + sysroot automatically!
+                use_portable_toolchain = True
+                self._append_log(
+                    "[Setup] Missing host build packages ("
+                    + ", ".join(missing)
+                    + ") — will use portable C++23 toolchain automatically (no sudo required)."
+                )
             else:
-                distro, cmd = detect_linux_distro()
-                install_hint = f"Detected OS: {distro}\nRun:\n  {cmd}"
-            msg = (
-                "Missing required system packages:\n  - " + "\n  - ".join(missing) + "\n\n"
-                + install_hint
-            )
-            self._append_log(msg)
-            messagebox.showerror(self._t("err_deps_title"), msg)
-            return
+                if IS_WINDOWS:
+                    install_hint = "Install Visual Studio 2022 (C++ Desktop), CMake, Ninja, and Vulkan SDK."
+                else:
+                    distro, cmd = detect_linux_distro()
+                    install_hint = f"Detected OS: {distro}\nRun:\n  {cmd}"
+                msg = (
+                    "Missing required system packages:\n  - " + "\n  - ".join(missing) + "\n\n"
+                    + install_hint
+                )
+                self._append_log(msg)
+                messagebox.showerror(self._t("err_deps_title"), msg)
+                return
 
         self.busy = True
         self.lbl_progress.configure(fg=ACCENT_HOVER)
         self._refresh_status()
         threading.Thread(
             target=self._run_setup_worker,
-            args=(iso_candidate, force_rebuild, need_sdk_source),
+            args=(iso_candidate, force_rebuild, need_sdk_source, use_portable_toolchain),
             daemon=True,
         ).start()
 
@@ -916,7 +956,118 @@ class ThawLauncher(tk.Tk):
                     break
         SDK_VERSION_FILE.write_text(f"{compute_sdk_fingerprint()}\n", encoding="utf-8")
 
-    def _run_setup_worker(self, iso_path: Path, force_rebuild: bool, build_sdk_from_source: bool = False) -> None:
+    def _verify_portable_toolchain(self) -> bool:
+        """Smoke-test that the portable C++23 toolchain is installed and executable."""
+        tc_cmake = TOOLCHAIN_PREFIX / "toolchain.cmake"
+        cmake_bin = TOOLCHAIN_PREFIX / "bin" / "cmake"
+        clang_bin = TOOLCHAIN_PREFIX / "bin" / "clang++"
+        if not (tc_cmake.is_file() and cmake_bin.is_file() and clang_bin.is_file()):
+            return False
+        try:
+            res = subprocess.run(
+                [str(clang_bin), "--version"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            )
+            return res.returncode == 0
+        except Exception:
+            return False
+
+    def _try_download_portable_toolchain(self) -> bool:
+        """Download & verify portable C++23 toolchain + sysroot from GitHub Releases."""
+        if self._verify_portable_toolchain():
+            self.log_queue.put(("log", "[2/3] Portable C++23 toolchain already installed and verified."))
+            return True
+
+        archive_url = f"{GITHUB_LATEST_DOWNLOAD}/{TOOLCHAIN_ASSET_NAME}"
+        sha_url = f"{GITHUB_LATEST_DOWNLOAD}/{TOOLCHAIN_ASSET_NAME}.sha256"
+        self.log_queue.put(("progress", (None, f"[2/3] Downloading portable C++23 toolchain ({TOOLCHAIN_ASSET_NAME})...")))
+
+        expected_sha = ""
+        try:
+            req = urllib.request.Request(sha_url, headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                expected_sha = resp.read().decode("utf-8", errors="ignore").strip().split()[0].lower()
+        except Exception:
+            expected_sha = ""
+
+        with tempfile.TemporaryDirectory(prefix="thaw_tc_dl_") as tmp:
+            archive_path = Path(tmp) / TOOLCHAIN_ASSET_NAME
+            self.log_queue.put(("log", f"[2/3] Downloading portable toolchain: {archive_url}"))
+            try:
+                req = urllib.request.Request(
+                    archive_url,
+                    headers={"User-Agent": f"wasteland-recomp-launcher/{APP_VERSION}"},
+                )
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    total = int(resp.headers.get("Content-Length") or 0)
+                    done = 0
+                    h = hashlib.sha256()
+                    with archive_path.open("wb") as out:
+                        while True:
+                            chunk = resp.read(256 * 1024)
+                            if not chunk:
+                                break
+                            out.write(chunk)
+                            h.update(chunk)
+                            done += len(chunk)
+                            if total > 0:
+                                pct = done * 100.0 / total
+                                self.log_queue.put((
+                                    "progress",
+                                    (pct, f"[2/3] Downloading toolchain: {pct:.0f}% ({done / 1048576:.1f}/{total / 1048576:.1f} MB)"),
+                                ))
+                actual_sha = h.hexdigest().lower()
+                if expected_sha and actual_sha != expected_sha:
+                    self.log_queue.put(("log", f"[2/3] Toolchain SHA-256 mismatch (expected {expected_sha[:12]}, got {actual_sha[:12]})."))
+                    return False
+
+                self.log_queue.put(("progress", (None, "[2/3] Extracting portable C++23 toolchain...")))
+                stage = Path(tmp) / "extracted"
+                stage.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(archive_path, "r:*") as tf:
+                    tf.extractall(stage)
+
+                if TOOLCHAIN_PREFIX.exists():
+                    shutil.rmtree(TOOLCHAIN_PREFIX, ignore_errors=True)
+                TOOLCHAIN_PREFIX.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(stage), str(TOOLCHAIN_PREFIX))
+
+                if not self._verify_portable_toolchain():
+                    self.log_queue.put(("log", "[2/3] Portable toolchain verification failed on this host."))
+                    return False
+
+                self.log_queue.put(("log", "[2/3] Portable C++23 toolchain installed and verified!"))
+                return True
+            except Exception as exc:
+                self.log_queue.put(("log", f"[2/3] Portable toolchain download failed ({exc})."))
+                return False
+
+    def _prepare_thaw_source_dir(self) -> Path:
+        """Return writable thaw_rexglue source directory (supports read-only AppImage / ~/.local/opt)."""
+        if DATA_DIR == ROOT:
+            return ROOT / "thaw_rexglue"
+        dst = DATA_DIR / "thaw_rexglue"
+        src = ROOT / "thaw_rexglue"
+        dst.mkdir(parents=True, exist_ok=True)
+        for item in src.iterdir():
+            if item.name in ("build", "generated"):
+                continue
+            target = dst / item.name
+            if item.is_dir():
+                shutil.copytree(item, target, dirs_exist_ok=True)
+            else:
+                shutil.copy2(item, target)
+        return dst
+
+    def _run_setup_worker(
+        self,
+        iso_path: Path,
+        force_rebuild: bool,
+        build_sdk_from_source: bool = False,
+        use_portable_toolchain: bool = False,
+    ) -> None:
         try:
             s1, s2, s3 = self._is_ready()
 
@@ -958,7 +1109,7 @@ class ThawLauncher(tk.Tk):
                 self.log_queue.put(("log", "[1/3] Verification PASSED! You can now delete/archive the .iso file."))
                 self.log_queue.put(("badge", (1, "done")))
 
-            # ---- Step 2: ReXGlue Native Vulkan SDK (Prebuilt from Releases or Build from Source) ----
+            # ---- Step 2: ReXGlue Native Vulkan SDK (+ Portable Toolchain if host lacks build tools) ----
             if force_rebuild or not s2:
                 self.log_queue.put(("badge", (2, "running")))
                 sdk_ok = False
@@ -973,36 +1124,59 @@ class ThawLauncher(tk.Tk):
                     self._build_sdk_from_source()
                 self.log_queue.put(("badge", (2, "done")))
 
+            if (force_rebuild or not s3) and use_portable_toolchain:
+                if not self._try_download_portable_toolchain():
+                    distro, cmd = detect_linux_distro()
+                    raise RuntimeError(
+                        f"Portable toolchain download failed and host is missing build tools.\n"
+                        f"Detected OS: {distro}\nRun:\n  {cmd}"
+                    )
+
             # ---- Step 3: Recompile default.xex, Patch & Build THAW ----
             if force_rebuild or not s3:
                 self.log_queue.put(("badge", (3, "running")))
                 self.log_queue.put(("progress", (None, "[3/3] Recompiling default.xex & building THAW...")))
+                thaw_src = self._prepare_thaw_source_dir()
                 rexglue_bin = SDK_PREFIX / "bin" / ("rexglue.exe" if IS_WINDOWS else "rexglue")
-                if not (ROOT / "thaw_rexglue" / "generated" / "default" / "sources.cmake").is_file():
+                if not (thaw_src / "generated" / "default" / "sources.cmake").is_file():
                     codegen_env: dict[str, str] | None = None
                     if not IS_WINDOWS:
                         prev_ld = os.environ.get("LD_LIBRARY_PATH", "")
                         codegen_env = {
                             "LD_LIBRARY_PATH": f"{SDK_PREFIX / 'lib'}:{prev_ld}" if prev_ld else str(SDK_PREFIX / "lib")
                         }
-                    self._run_cmd([str(rexglue_bin), "codegen", str(ROOT / "thaw_rexglue" / "thaw_manifest.toml")], extra_env=codegen_env)
+                    self._run_cmd([str(rexglue_bin), "codegen", str(thaw_src / "thaw_manifest.toml")], cwd=thaw_src, extra_env=codegen_env)
                 self._run_cmd([
                     sys.executable,
-                    str(ROOT / "thaw_rexglue" / "apply_recomp_patches.py"),
-                    str(ROOT / "thaw_rexglue" / "generated" / "default"),
+                    str(thaw_src / "apply_recomp_patches.py"),
+                    str(thaw_src / "generated" / "default"),
                 ])
+
+                build_env: dict[str, str] | None = None
+                cmake_exe = "cmake"
                 cmake_cfg = [
-                    "cmake", "-S", str(ROOT / "thaw_rexglue"), "-B", str(THAW_BUILD), "-G", "Ninja",
+                    cmake_exe, "-S", str(thaw_src), "-B", str(THAW_BUILD), "-G", "Ninja",
                     "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
                     f"-DCMAKE_PREFIX_PATH={SDK_PREFIX}",
                 ]
-                if not IS_WINDOWS:
+                if not IS_WINDOWS and use_portable_toolchain and self._verify_portable_toolchain():
+                    cmake_exe = str(TOOLCHAIN_PREFIX / "bin" / "cmake")
+                    cmake_cfg[0] = cmake_exe
+                    cmake_cfg.extend([
+                        f"-DCMAKE_TOOLCHAIN_FILE={TOOLCHAIN_PREFIX / 'toolchain.cmake'}",
+                        f"-DPython3_EXECUTABLE={sys.executable}",
+                    ])
+                    prev_path = os.environ.get("PATH", "")
+                    build_env = {"PATH": f"{TOOLCHAIN_PREFIX / 'bin'}:{prev_path}"}
+                elif not IS_WINDOWS:
                     cmake_cfg.extend([
                         "-DCMAKE_CXX_COMPILER=clang++",
                         "-DCMAKE_CXX_FLAGS=-mssse3 -msse4.1",
                     ])
-                self._run_cmd(cmake_cfg)
-                self._run_cmd(["cmake", "--build", str(THAW_BUILD), f"-j{os.cpu_count() or 4}"])
+
+                self._run_cmd(cmake_cfg, extra_env=build_env)
+                self._run_cmd([cmake_exe, "--build", str(THAW_BUILD), f"-j{os.cpu_count() or 4}"], extra_env=build_env)
+
                 if IS_WINDOWS:
                     for dll in (SDK_PREFIX / "lib").glob("*.dll"):
                         shutil.copy2(dll, THAW_BUILD / dll.name)
@@ -1011,7 +1185,16 @@ class ThawLauncher(tk.Tk):
                         dst = THAW_BUILD / so.name
                         if dst.exists() or dst.is_symlink():
                             dst.unlink()
-                        dst.symlink_to(so)
+                        shutil.copy2(so, dst)
+                    # Bundle portable runtime libs (FFmpeg, OpenSSL, zlib) next to `thaw`
+                    # so the compiled binary survives SteamOS updates with zero system deps.
+                    rt_dir = TOOLCHAIN_PREFIX / "runtime_libs"
+                    if use_portable_toolchain and rt_dir.is_dir():
+                        for so in rt_dir.glob("*.so*"):
+                            dst = THAW_BUILD / so.name
+                            if dst.exists() or dst.is_symlink():
+                                dst.unlink()
+                            shutil.copy2(so, dst)
                 self.log_queue.put(("badge", (3, "done")))
 
             self.log_queue.put(("done", (True, "")))

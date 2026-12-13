@@ -21,6 +21,7 @@ import configparser
 import copy
 import io
 import json
+import os
 import re
 import shutil
 import struct
@@ -32,6 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageOps
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else REPO_ROOT
 TOOLS_DIR = REPO_ROOT / "tools"
 STUDIO_DIR = Path(__file__).resolve().parent
 for _p in (str(TOOLS_DIR), str(STUDIO_DIR)):
@@ -42,10 +44,10 @@ import thaw_formats as tf
 import board_manager as bm
 import hptex
 
-ISO_ROOT = REPO_ROOT / "extracted_iso"
-MODS_SKATERS_DIR = REPO_ROOT / "mods" / "skaters"
-MODS_TEX_DIR = REPO_ROOT / "mods" / "textures"
-VANILLA_BACKUP_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_skaters_paks"
+ISO_ROOT = DATA_ROOT / "extracted_iso"
+MODS_SKATERS_DIR = DATA_ROOT / "mods" / "skaters"
+MODS_TEX_DIR = DATA_ROOT / "mods" / "textures"
+VANILLA_BACKUP_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_skaters_paks"
 COMPRESS_TOC_PATH = ISO_ROOT / "data" / "compress.toc.xen"
 
 Z_MAINMENU_REL = Path("Compressed/Worlds/worldZones/z_mainmenu/z_mainmenu.pak.xen")

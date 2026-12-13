@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else REPO_ROOT
 TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -28,13 +29,13 @@ import thaw_formats as tf
 import compile_r17a as c17
 import npc_convert as nc
 
-MODELS_DIR = REPO_ROOT / "extracted_iso" / "data" / "models"
-COMPRESSED_DIR = REPO_ROOT / "extracted_iso" / "Compressed"
-MODS_NPCS_DIR = REPO_ROOT / "mods" / "npcs"
-MODS_TEX_DIR = REPO_ROOT / "mods" / "textures"
+MODELS_DIR = DATA_ROOT / "extracted_iso" / "data" / "models"
+COMPRESSED_DIR = DATA_ROOT / "extracted_iso" / "Compressed"
+MODS_NPCS_DIR = DATA_ROOT / "mods" / "npcs"
+MODS_TEX_DIR = DATA_ROOT / "mods" / "textures"
 MODS_TEX_SRC_DIR = MODS_TEX_DIR / "sources"
-CACHE_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_tex"
-PAK_CATALOG_CACHE_FILE = REPO_ROOT / ".cache" / "mod_studio" / "pak_catalog_v2.json"
+CACHE_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_tex"
+PAK_CATALOG_CACHE_FILE = DATA_ROOT / ".cache" / "mod_studio" / "pak_catalog_v2.json"
 
 SKIN_EXT_KEY = 0x64112E85
 TEX_EXT_KEY = 0x2B0A3095

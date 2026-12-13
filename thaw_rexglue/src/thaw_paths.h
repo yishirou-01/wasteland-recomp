@@ -12,6 +12,9 @@ namespace thaw_paths {
 
 inline std::filesystem::path RootDir() {
   static const std::filesystem::path s_root = []() -> std::filesystem::path {
+    if (const char* env = std::getenv("THAW_DATA_DIR"); env && *env) {
+      return std::filesystem::path(env);
+    }
     if (const char* env = std::getenv("THAW_ROOT"); env && *env) {
       return std::filesystem::path(env);
     }

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import shutil
 import struct
@@ -21,6 +22,7 @@ from PIL import Image
 
 STUDIO_DIR = Path(__file__).resolve().parent
 REPO_ROOT = STUDIO_DIR.parents[1]
+DATA_ROOT = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else REPO_ROOT
 TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -32,13 +34,13 @@ import compile_r17a as c17
 import board_manager as bm
 import hptex
 
-COMPRESSED_DIR = REPO_ROOT / "extracted_iso" / "Compressed"
-COMPRESS_TOC_PATH = REPO_ROOT / "extracted_iso" / "data" / "compress.toc.xen"
-HUD_PAK_BACKUP_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_hud_paks"
-HUD_PNG_CACHE_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_hud_png"
-HUD_CATALOG_CACHE = REPO_ROOT / ".cache" / "mod_studio" / "hud_catalog_v1.json"
-MODS_HUD_SRC_DIR = REPO_ROOT / "mods" / "hud" / "sources"
-MODS_TEX_DIR = REPO_ROOT / "mods" / "textures"
+COMPRESSED_DIR = DATA_ROOT / "extracted_iso" / "Compressed"
+COMPRESS_TOC_PATH = DATA_ROOT / "extracted_iso" / "data" / "compress.toc.xen"
+HUD_PAK_BACKUP_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_hud_paks"
+HUD_PNG_CACHE_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_hud_png"
+HUD_CATALOG_CACHE = DATA_ROOT / ".cache" / "mod_studio" / "hud_catalog_v1.json"
+MODS_HUD_SRC_DIR = DATA_ROOT / "mods" / "hud" / "sources"
+MODS_TEX_DIR = DATA_ROOT / "mods" / "textures"
 
 IMG_EXT_KEY = 0xDAD5E950
 

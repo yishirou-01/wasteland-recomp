@@ -108,6 +108,8 @@ option(THAW_CPU_ARCH "Enable host CPU native SIMD optimizations (-march=native)"
 if(NOT MSVC)
     set(THAW_OPT_FLAGS
         -O3
+        -mssse3
+        -msse4.1
         -fno-math-errno
         -fno-trapping-math
         -ffp-contract=fast

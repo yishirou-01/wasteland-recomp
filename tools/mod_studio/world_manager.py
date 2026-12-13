@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -18,6 +19,7 @@ from PIL import Image
 
 STUDIO_DIR = Path(__file__).resolve().parent
 REPO_ROOT = STUDIO_DIR.parents[1]
+DATA_ROOT = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else REPO_ROOT
 TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -28,9 +30,9 @@ import thaw_formats as tf
 import hptex
 import vanilla_extractor as ve
 
-WORLD_ZONES_DIR = REPO_ROOT / "extracted_iso" / "Compressed" / "Worlds" / "worldZones"
-WORLD_PNG_CACHE_DIR = REPO_ROOT / ".cache" / "mod_studio" / "vanilla_world_png"
-WORLD_CATALOG_CACHE = REPO_ROOT / ".cache" / "mod_studio" / "world_zones_v1.json"
+WORLD_ZONES_DIR = DATA_ROOT / "extracted_iso" / "Compressed" / "Worlds" / "worldZones"
+WORLD_PNG_CACHE_DIR = DATA_ROOT / ".cache" / "mod_studio" / "vanilla_world_png"
+WORLD_CATALOG_CACHE = DATA_ROOT / ".cache" / "mod_studio" / "world_zones_v1.json"
 MODS_TEX_DIR = ve.MODS_TEX_DIR
 MODS_TEX_SRC_DIR = ve.MODS_TEX_SRC_DIR
 

@@ -26,6 +26,7 @@ from PIL import Image
 STUDIO_DIR = Path(__file__).resolve().parent
 STATIC_DIR = STUDIO_DIR / "static"
 REPO_ROOT = STUDIO_DIR.parents[1]
+DATA_ROOT = Path(os.environ["THAW_DATA_DIR"]).resolve() if os.environ.get("THAW_DATA_DIR") else REPO_ROOT
 TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -42,7 +43,7 @@ import skater_manager as sm
 
 MODS_TEX_DIR = ve.MODS_TEX_DIR
 MODS_TEX_SRC_DIR = ve.MODS_TEX_SRC_DIR
-UPLOAD_WORK_DIR = REPO_ROOT / ".cache" / "mod_studio" / "uploads"
+UPLOAD_WORK_DIR = DATA_ROOT / ".cache" / "mod_studio" / "uploads"
 
 
 def _blender_clean_glb(src_glb: Path, dst_glb: Path, rot_z_deg: float, auto_clean: bool) -> str:
