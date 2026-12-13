@@ -58,97 +58,69 @@ You must own and provide your own Xbox 360 disc dump (`.iso`):
 
 #### 2. Operating System & Hardware
 
-- **OS:** Linux (`x86_64`) — *Linux only; Windows is not supported.*
+- **OS:** Linux (`x86_64`) & **Steam Deck (SteamOS)** — *Linux only; Windows is not supported.*
 - **GPU:** Vulkan 1.2+ capable GPU (AMD, NVIDIA, or Intel) with up-to-date Vulkan drivers.
-- **Disk Space:** ~5 GB free during initial setup with the prebuilt SDK (~8 GB if building the SDK from source).
+- **Disk Space:** ~5–6 GB free during initial setup (extracted game data + prebuilt SDK + portable toolchain + recompiled executable).
 
-#### 3. Linux Dependencies
+### Quick Start Guide (Zero-Sudo Portable Install — Recommended)
 
-> **Why are `cmake`, `ninja`, `clang`, and `-devel`/`-dev` packages still needed with the prebuilt SDK?**
-> The launcher automatically downloads the **prebuilt ReXGlue SDK**, so you do **not** need to compile the SDK yourself. However, because this repository cannot distribute copyrighted game code, your local `thaw` executable is still statically recompiled and built on your machine from your legal `default.xex`. *(Arch Linux bundles headers in regular packages. The launcher also auto-detects your distro and shows the exact install command if anything is missing.)*
+> [!TIP]
+> **No `sudo`, no `steamos-readonly disable`, no system packages required!**
+> The portable **AppImage** and **`.tar.zst`** releases bundle Python 3.12 (with Tkinter, Pillow & NumPy for Mod Studio) and automatically download the prebuilt **ReXGlue Native Vulkan SDK** (`glibc 2.35`) and **portable C++23 toolchain** when your OS doesn't have build tools installed. Your compiled `thaw` executable carries its own runtime libraries so it survives SteamOS updates intact.
 
-##### Standard Install (Prebuilt SDK — Recommended)
+#### Option A: AppImage (Steam Deck & Linux Desktops — Easiest)
 
-- **Fedora:**
-  ```bash
-  sudo dnf install cmake ninja-build clang gcc-c++ pkgconf-pkg-config \
-    python3 python3-tkinter python3-pillow python3-numpy \
-    ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel
-  ```
-  *(If you use RPM Fusion, replace `ffmpeg-free-devel` with `ffmpeg-devel`.)*
-- **Ubuntu / Debian:**
-  ```bash
-  sudo apt install cmake ninja-build clang build-essential pkg-config \
-    python3 python3-tk python3-pil python3-numpy \
-    libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
-    libssl-dev zlib1g-dev libvulkan-dev
-  ```
-- **Arch Linux / CachyOS:**
-  ```bash
-  sudo pacman -S cmake ninja clang base-devel pkgconf \
-    python tk python-pillow python-numpy \
-    ffmpeg openssl zlib vulkan-icd-loader
-  ```
+1. Download **`WastelandRecomp-<version>-linux-x86_64.AppImage`** from **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
+2. Mark it executable (*Properties → Permissions → Is executable*, or `chmod +x WastelandRecomp-*.AppImage`).
+3. Double-click it to open the launcher, select your Xbox 360 `.iso` via **Browse ISO...**, and click **Install & Setup THAW** (one-time ~1–2 min local recompilation).
+4. **Steam Deck / Steam / Lutris / Heroic:**
+   - **Steam Deck:** In Desktop Mode, *Steam → Games → Add a Non-Steam Game → Browse* and pick the AppImage. In **Game Mode**, once installed, it automatically skips the launcher UI and boots straight into THAW!
+   - **Steam (Desktop), Lutris, or Heroic:** Pass **`game`** as a launch argument to skip the launcher UI and start the game directly:
+     ```bash
+     ./WastelandRecomp-<version>-linux-x86_64.AppImage game
+     ```
+   - Other CLI modes: `launcher` (force launcher window) or `mod-studio` (open THAW Mod Studio directly).
+
+#### Option B: `.tar.zst` Archive with Atomic Installer (`./install.sh`)
+
+1. Download and extract **`WastelandRecomp-<version>-linux-x86_64.tar.zst`** from **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
+2. Double-click **`install.sh`** (shows a confirmation dialog) or run `./install.sh` from a terminal:
+   - Installs atomically into `~/.local/opt/wasteland-recomp/` and creates a **"Wasteland Recomp"** desktop menu entry (which you can also tick in *Steam → Add a Non-Steam Game*).
+   - Supports `./install.sh --rollback` (revert to previous version) and `./install.sh --uninstall` (removes the program while keeping your game data, saves, and mods safe).
+
+#### Where Your Files Are Stored (and How to Uninstall Completely)
+
+- **Game data, compiled `thaw`, saves, settings & mods:** `~/.local/share/wasteland-recomp/` *(click **📁 Data Folder** in the launcher to open it directly).*
+- **Program, SDK & portable toolchain:** `~/.local/opt/wasteland-recomp/`.
+- To completely remove everything from your PC/Steam Deck, delete those two folders and the AppImage.
 
 <details>
-<summary><strong>Optional: Extra dependencies only if building the ReXGlue SDK from source</strong></summary>
-
-If you check **"Build SDK from source"** in the launcher (or if you are offline), you also need `git` and the X11 / Wayland / Audio development headers:
-
-- **Fedora:**
-  ```bash
-  sudo dnf install git libX11-devel libxcb-devel wayland-devel wayland-protocols-devel \
-    libxkbcommon-devel pipewire-devel dbus-devel systemd-devel gtk3-devel
-  ```
-- **Ubuntu / Debian:**
-  ```bash
-  sudo apt install git libx11-dev libx11-xcb-dev libxcb1-dev libxss-dev \
-    libwayland-dev wayland-protocols libxkbcommon-dev libpipewire-0.3-dev \
-    libdbus-1-dev libudev-dev libgtk-3-dev
-  ```
-- **Arch Linux / CachyOS:**
-  ```bash
-  sudo pacman -S git libx11 libxcb wayland wayland-protocols libxkbcommon pipewire dbus gtk3
-  ```
-
-</details>
-
-### Quick Start Guide
-
-#### 1. Clone the repository
+<summary><strong>Option C: Install from Git Clone (Developers / Advanced)</strong></summary>
 
 ```bash
 git clone https://github.com/yishirou-01/wasteland-recomp.git
 cd wasteland-recomp
-```
-
-#### 2. Drop your ISO & Run the Graphical Setup
-
-Place your Xbox 360 `.iso` inside the repository folder (or select it from anywhere using **Browse ISO...**), then double-click **`install_and_play.sh`** (or run it from a terminal):
-
-```bash
 ./install_and_play.sh
 ```
 
-The graphical launcher (**EN / ES**, with built-in distro dependency detection & GitHub Releases update checker) will guide you through the one-time automatic setup:
+If your system lacks build packages, the launcher will automatically download the portable C++23 toolchain (or you can install native packages for faster builds):
+- **Fedora:** `sudo dnf install cmake ninja-build clang gcc-c++ pkgconf-pkg-config python3 python3-tkinter python3-pillow python3-numpy ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel`
+- **Ubuntu / Debian:** `sudo apt install cmake ninja-build clang build-essential pkg-config python3 python3-tk python3-pil python3-numpy libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libssl-dev zlib1g-dev libvulkan-dev`
+- **Arch Linux / CachyOS:** `sudo pacman -S cmake ninja clang base-devel pkgconf python tk python-pillow python-numpy ffmpeg openssl zlib vulkan-icd-loader`
+- **Headless / Terminal Mode:** `./install_and_play.sh --cli`
 
-1. **Extract & Verify Game Data:** Extracts your Xbox 360 `.iso` into `extracted_iso/` (built-in pure-Python XDVDFS extractor — no external ISO tools required) and verifies `default.xex` via SHA-256.
-2. **Download Prebuilt ReXGlue SDK:** Automatically downloads the patched Native Vulkan ReXGlue SDK from **GitHub Releases** and verifies its **SHA-256** checksum (~10 seconds). If offline or unavailable, it automatically falls back to cloning and building the SDK from source.
-3. **Recompile & Build THAW:** Statically recompiles your `default.xex`, applies all 38 THAW runtime/save/audio/draw-distance patches, and compiles the native `thaw` executable.
+</details>
 
-#### 3. Play!
-
-Once setup finishes, click **Play THAW** in the launcher (or run `./play_thaw_rexglue.sh` directly). Every future launch starts immediately.
-
-> **Headless / Terminal Mode:** If you prefer the command line over the GUI launcher, run `./install_and_play.sh --cli`.
-
-### In-Game `F1` Menu & Hotkeys
+### In-Game `F1` Menu, Hotkeys & Gamepad Controls
 
 By default, the game starts with **authentic Xbox 360 vanilla settings** (720p, 60 FPS, MSAA 2x, intro movies enabled) so you experience the faithful baseline first and enable modern upgrades whenever you want.
 
-| Hotkey | Action |
+| Keyboard / Gamepad | Action |
 | :---: | :--- |
-| **`F1`** | Open / close the live **Wasteland Recomp** settings menu (cleanly pauses gameplay & audio) |
+| **`F1`** or **`Select (Back) + Y`** *(or `LB + RB + Select`)* | Open / close the live **Wasteland Recomp** settings menu (cleanly pauses gameplay & audio) |
+| **`D-Pad` / `Left Stick`** *(in menu)* | Navigate presets, checkboxes, sliders & buttons |
+| **`A` / `B` / `X`** *(in menu)* | Select (`A`), Close/Back (`B`), Save (`X`) |
+| **`LB` / `RB`** & **`Right Stick`** *(in menu)* | Switch tabs (`LB`/`RB`) & smooth-scroll (`Right Stick`) |
 | **`F2`** | Toggle the live FPS & frame-time overlay |
 | **`F8`** | Cycle internal rendering resolution live (720p → 1440p → 4K) |
 
@@ -257,97 +229,69 @@ Debés contar con tu propia copia volcada del disco de Xbox 360 (`.iso`):
 
 #### 2. Sistema Operativo y Hardware
 
-- **Sistema Operativo:** Linux (`x86_64`) — *solo Linux; no funciona en Windows.*
+- **Sistema Operativo:** Linux (`x86_64`) y **Steam Deck (SteamOS)** — *solo Linux; no funciona en Windows.*
 - **GPU:** Tarjeta gráfica compatible con Vulkan 1.2+ (AMD, NVIDIA o Intel) con drivers Vulkan actualizados.
-- **Espacio en Disco:** ~5 GB libres durante la instalación inicial con el SDK precompilado (~8 GB si compilás el SDK desde el código fuente).
+- **Espacio en Disco:** ~5–6 GB libres durante la instalación inicial (datos extraídos + SDK precompilado + toolchain portable + ejecutable recompilado).
 
-#### 3. Dependencias de Linux
+### Guía de Inicio Rápido (Instalación Portable Sin `sudo` — Recomendado)
 
-> **¿Por qué se siguen necesitando `cmake`, `ninja`, `clang` y paquetes `-devel`/`-dev` aunque se descargue el SDK precompilado?**
-> El lanzador descarga automáticamente el **SDK de ReXGlue precompilado**, así que **no** necesitás compilar el SDK. Sin embargo, como este repositorio no puede distribuir código del juego con copyright, tu ejecutable local `thaw` se sigue recompilando y compilando en tu PC a partir de tu `default.xex` legal. *(En Arch Linux los headers ya vienen incluidos. Además, el lanzador detecta tu distro automáticamente y te muestra el comando exacto si falta algún paquete).*
+> [!TIP]
+> **¡Sin `sudo`, sin `steamos-readonly disable` y sin instalar paquetes del sistema!**
+> Las versiones portables **AppImage** y **`.tar.zst`** incluyen Python 3.12 (con Tkinter, Pillow y NumPy para Mod Studio) y descargan automáticamente el **SDK ReXGlue Nativo Vulkan** (`glibc 2.35`) y el **toolchain C++23 portable** cuando tu sistema no tiene compilador. Tu ejecutable `thaw` lleva sus propias librerías de ejecución, por lo que sobrevive a las actualizaciones de SteamOS.
 
-##### Instalación Estándar (SDK Precompilado — Recomendado)
+#### Opción A: AppImage (Steam Deck y PC Linux — La más fácil)
 
-- **Fedora:**
-  ```bash
-  sudo dnf install cmake ninja-build clang gcc-c++ pkgconf-pkg-config \
-    python3 python3-tkinter python3-pillow python3-numpy \
-    ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel
-  ```
-  *(Si usás RPM Fusion, reemplazá `ffmpeg-free-devel` por `ffmpeg-devel`.)*
-- **Ubuntu / Debian:**
-  ```bash
-  sudo apt install cmake ninja-build clang build-essential pkg-config \
-    python3 python3-tk python3-pil python3-numpy \
-    libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
-    libssl-dev zlib1g-dev libvulkan-dev
-  ```
-- **Arch Linux / CachyOS:**
-  ```bash
-  sudo pacman -S cmake ninja clang base-devel pkgconf \
-    python tk python-pillow python-numpy \
-    ffmpeg openssl zlib vulkan-icd-loader
-  ```
+1. Descargá **`WastelandRecomp-<version>-linux-x86_64.AppImage`** desde **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
+2. Marcalo como ejecutable (*Propiedades → Permisos → Es ejecutable*, o `chmod +x WastelandRecomp-*.AppImage`).
+3. Hacé doble clic para abrir el lanzador, seleccioná tu `.iso` de Xbox 360 con **Buscar ISO...** y tocá **Instalar y Configurar THAW** (recompilación local única de ~1–2 min).
+4. **Steam Deck / Steam / Lutris / Heroic:**
+   - **Steam Deck:** en Modo Escritorio, *Steam → Juegos → Añadir un producto que no es de Steam → Buscar* y elegí el AppImage. En **Modo Juego (Game Mode)**, una vez instalado, salta automáticamente el lanzador y entra directo a THAW.
+   - **Steam (PC), Lutris o Heroic:** pasá **`game`** como argumento de lanzamiento para entrar directo al juego sin mostrar el lanzador:
+     ```bash
+     ./WastelandRecomp-<version>-linux-x86_64.AppImage game
+     ```
+   - Otros modos por consola: `launcher` (forzar ventana del lanzador) o `mod-studio` (abrir THAW Mod Studio directo).
+
+#### Opción B: Archivo `.tar.zst` con Instalador Atómico (`./install.sh`)
+
+1. Descargá y extraé **`WastelandRecomp-<version>-linux-x86_64.tar.zst`** desde **[GitHub Releases](https://github.com/yishirou-01/wasteland-recomp/releases/latest)**.
+2. Hacé doble clic en **`install.sh`** (muestra un cuadro de confirmación) o ejecutá `./install.sh` en terminal:
+   - Instala atómicamente en `~/.local/opt/wasteland-recomp/` y crea el acceso directo **"Wasteland Recomp"** en tu menú de aplicaciones (que también podés tildar en *Steam → Añadir juego que no es de Steam*).
+   - Soporta `./install.sh --rollback` (volver a la versión anterior) y `./install.sh --uninstall` (desinstala el programa conservando tus datos del juego, partidas y mods).
+
+#### Dónde se Guardan tus Archivos (y Cómo Desinstalar por Completo)
+
+- **Datos del juego, `thaw` compilado, partidas, ajustes y mods:** `~/.local/share/wasteland-recomp/` *(tocá **📁 Carpeta de Datos** en el lanzador para abrirla directo).*
+- **Programa, SDK y toolchain portable:** `~/.local/opt/wasteland-recomp/`.
+- Para borrar todo por completo de tu PC o Steam Deck, eliminá esas dos carpetas y el AppImage.
 
 <details>
-<summary><strong>Opcional: Dependencias extra solo si compilás el SDK de ReXGlue desde el código fuente</strong></summary>
-
-Si marcás **"Compilar SDK desde el código fuente"** en el lanzador (o si instalás sin conexión a internet), también necesitás `git` y los headers de desarrollo de X11 / Wayland / Audio:
-
-- **Fedora:**
-  ```bash
-  sudo dnf install git libX11-devel libxcb-devel wayland-devel wayland-protocols-devel \
-    libxkbcommon-devel pipewire-devel dbus-devel systemd-devel gtk3-devel
-  ```
-- **Ubuntu / Debian:**
-  ```bash
-  sudo apt install git libx11-dev libx11-xcb-dev libxcb1-dev libxss-dev \
-    libwayland-dev wayland-protocols libxkbcommon-dev libpipewire-0.3-dev \
-    libdbus-1-dev libudev-dev libgtk-3-dev
-  ```
-- **Arch Linux / CachyOS:**
-  ```bash
-  sudo pacman -S git libx11 libxcb wayland wayland-protocols libxkbcommon pipewire dbus gtk3
-  ```
-
-</details>
-
-### Guía de Inicio Rápido (Quick Start)
-
-#### 1. Clonar el repositorio
+<summary><strong>Opción C: Instalación desde Git Clone (Desarrolladores / Avanzado)</strong></summary>
 
 ```bash
 git clone https://github.com/yishirou-01/wasteland-recomp.git
 cd wasteland-recomp
-```
-
-#### 2. Colocar tu ISO y ejecutar el instalador gráfico
-
-Copiá tu `.iso` de Xbox 360 dentro de la carpeta del repositorio (o seleccionala desde cualquier carpeta con **Buscar ISO...**) y hacé doble clic en **`install_and_play.sh`** (o ejecutalo en terminal):
-
-```bash
 ./install_and_play.sh
 ```
 
-El lanzador gráfico (**EN / ES**, con detección automática de dependencias por distro y aviso de actualizaciones desde GitHub Releases) realiza toda la configuración inicial de forma automática:
+Si tu sistema no tiene herramientas de compilación, el lanzador descargará automáticamente el toolchain C++23 portable (o podés instalar los paquetes nativos):
+- **Fedora:** `sudo dnf install cmake ninja-build clang gcc-c++ pkgconf-pkg-config python3 python3-tkinter python3-pillow python3-numpy ffmpeg-free-devel openssl-devel zlib-devel vulkan-loader-devel`
+- **Ubuntu / Debian:** `sudo apt install cmake ninja-build clang build-essential pkg-config python3 python3-tk python3-pil python3-numpy libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libssl-dev zlib1g-dev libvulkan-dev`
+- **Arch Linux / CachyOS:** `sudo pacman -S cmake ninja clang base-devel pkgconf python tk python-pillow python-numpy ffmpeg openssl zlib vulkan-icd-loader`
+- **Modo Terminal:** `./install_and_play.sh --cli`
 
-1. **Extraer y Verificar Datos del Juego:** extrae tu `.iso` de Xbox 360 en `extracted_iso/` (extractor XDVDFS integrado en Python puro, sin herramientas externas) y verifica `default.xex` por SHA-256.
-2. **Descargar SDK ReXGlue Precompilado:** descarga automáticamente el SDK ReXGlue Nativo Vulkan ya parcheado desde **GitHub Releases** y verifica su checksum **SHA-256** (~10 segundos). Si no hay conexión o no está disponible, hace fallback automático y compila el SDK desde el código fuente.
-3. **Recompilar y Compilar THAW:** recompila estáticamente tu `default.xex`, aplica los 38 parches de runtime/guardado/audio/distancia de visión de THAW y genera el ejecutable nativo `thaw`.
+</details>
 
-#### 3. ¡A jugar!
-
-Al finalizar, hacé clic en **Jugar THAW** en el lanzador (o ejecutá `./play_thaw_rexglue.sh`). Todas las veces siguientes el juego inicia al instante.
-
-> **Modo Terminal:** si preferís consola en lugar de la interfaz gráfica, ejecutá `./install_and_play.sh --cli`.
-
-### Menú `F1` en el Juego y Atajos
+### Menú `F1` en el Juego, Atajos y Controles con Mando
 
 Por defecto, el juego arranca con **ajustes fieles a la versión original de Xbox 360** (720p, 60 FPS, MSAA 2x, videos de intro activados) para que pruebes la experiencia vanilla y actives las mejoras modernas a tu gusto.
 
-| Tecla | Acción |
+| Teclado / Mando | Acción |
 | :---: | :--- |
-| **`F1`** | Abrir / cerrar el menú en vivo de **Wasteland Recomp** (pausa limpiamente partida y audio) |
+| **`F1`** o **`Select (Back) + Y`** *(o `LB + RB + Select`)* | Abrir / cerrar el menú en vivo de **Wasteland Recomp** (pausa limpiamente partida y audio) |
+| **`D-Pad` / `Stick Izquierdo`** *(en el menú)* | Navegar perfiles, casillas, deslizadores y botones |
+| **`A` / `B` / `X`** *(en el menú)* | Elegir (`A`), Cerrar/Volver (`B`), Guardar (`X`) |
+| **`LB` / `RB`** y **`Stick Derecho`** *(en el menú)* | Cambiar de pestaña (`LB`/`RB`) y hacer scroll suave (`Stick Derecho`) |
 | **`F2`** | Mostrar / ocultar el contador de FPS y frame-time en tiempo real |
 | **`F8`** | Cambiar la resolución interna en vivo (720p → 1440p → 4K) |
 
