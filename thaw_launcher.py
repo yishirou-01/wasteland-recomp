@@ -42,6 +42,8 @@ GITHUB_LATEST_RELEASE_URL = f"{GITHUB_RELEASES_URL}/latest"
 GITHUB_LATEST_DOWNLOAD = f"{GITHUB_RELEASES_URL}/latest/download"
 
 IS_WINDOWS = sys.platform == "win32"
+# Avoid Xcursor dlopen inside python-build-standalone's static libX11 (prevents SIGABRT on modern Linux)
+BTN_CURSOR = "" if os.environ.get("THAW_NO_XCURSOR") else "hand2"
 PLATFORM_ID = "windows-amd64" if IS_WINDOWS else "linux-amd64"
 SDK_ASSET_NAME = f"rexglue-sdk-{PLATFORM_ID}.{'zip' if IS_WINDOWS else 'tar.xz'}"
 TOOLCHAIN_ASSET_NAME = f"wasteland-toolchain-{PLATFORM_ID}.tar.xz"
@@ -282,13 +284,13 @@ class ThawLauncher(tk.Tk):
         self.btn_en = tk.Button(
             lang_frame, text="EN", command=lambda: self._set_lang("en"),
             bd=0, relief="flat", highlightthickness=0,
-            font=("Sans", 9, "bold"), padx=10, pady=4, cursor="hand2"
+            font=("Sans", 9, "bold"), padx=10, pady=4, cursor=BTN_CURSOR
         )
         self.btn_en.pack(side="left")
         self.btn_es = tk.Button(
             lang_frame, text="ES", command=lambda: self._set_lang("es"),
             bd=0, relief="flat", highlightthickness=0,
-            font=("Sans", 9, "bold"), padx=10, pady=4, cursor="hand2"
+            font=("Sans", 9, "bold"), padx=10, pady=4, cursor=BTN_CURSOR
         )
         self.btn_es.pack(side="left", padx=(2, 0))
 
@@ -331,7 +333,7 @@ class ThawLauncher(tk.Tk):
         self.btn_update = tk.Button(
             self.update_bar, text=self._t("btn_update"), command=self._apply_app_update,
             bg=ACCENT, fg="#ffffff", activebackground=ACCENT_HOVER, activeforeground="#ffffff",
-            bd=0, highlightthickness=0, padx=12, pady=3, font=("Sans", 9, "bold"), cursor="hand2"
+            bd=0, highlightthickness=0, padx=12, pady=3, font=("Sans", 9, "bold"), cursor=BTN_CURSOR
         )
         self.btn_update.pack(side="right")
 
@@ -359,7 +361,7 @@ class ThawLauncher(tk.Tk):
         self.btn_browse = tk.Button(
             iso_row, text=self._t("browse"), command=self._browse_iso,
             bg=BTN_SEC, fg=TEXT, activebackground=BTN_SEC_HOVER, activeforeground=TEXT,
-            bd=0, padx=12, pady=6, font=("Sans", 9, "bold"), cursor="hand2"
+            bd=0, padx=12, pady=6, font=("Sans", 9, "bold"), cursor=BTN_CURSOR
         )
         self.btn_browse.pack(side="right", padx=(8, 0))
 
@@ -383,7 +385,7 @@ class ThawLauncher(tk.Tk):
             highlightthickness=0,
             bd=0,
             font=("Sans", 8),
-            cursor="hand2",
+            cursor=BTN_CURSOR,
         )
         self.chk_sdk_src.pack(anchor="w", pady=(6, 0))
 
@@ -413,7 +415,7 @@ class ThawLauncher(tk.Tk):
         self.btn_primary = tk.Button(
             actions, text="", command=self._on_primary_click,
             bg=ACCENT, fg="#ffffff", activebackground=ACCENT_HOVER, activeforeground="#ffffff",
-            bd=0, padx=18, pady=10, font=("Sans", 11, "bold"), cursor="hand2"
+            bd=0, padx=18, pady=10, font=("Sans", 11, "bold"), cursor=BTN_CURSOR
         )
         self.btn_primary.pack(side="left", fill="x", expand=True)
 
@@ -421,14 +423,14 @@ class ThawLauncher(tk.Tk):
             actions, text=self._t("btn_modstudio"), command=self._launch_mod_studio,
             bg=BTN_SEC, fg=TEXT, activebackground=BTN_SEC_HOVER, activeforeground="#ffffff",
             highlightbackground=ACCENT, highlightthickness=1,
-            bd=0, padx=14, pady=9, font=("Sans", 10, "bold"), cursor="hand2"
+            bd=0, padx=14, pady=9, font=("Sans", 10, "bold"), cursor=BTN_CURSOR
         )
         self.btn_modstudio.pack(side="left", padx=(8, 0))
 
         self.btn_rebuild = tk.Button(
             actions, text=self._t("btn_rebuild"), command=lambda: self._start_setup(force_rebuild=True),
             bg=BTN_SEC, fg=MUTED, activebackground=BTN_SEC_HOVER, activeforeground=TEXT,
-            bd=0, padx=12, pady=10, font=("Sans", 9, "bold"), cursor="hand2"
+            bd=0, padx=12, pady=10, font=("Sans", 9, "bold"), cursor=BTN_CURSOR
         )
         self.btn_rebuild.pack(side="left", padx=(8, 0))
 
@@ -641,13 +643,19 @@ class ThawLauncher(tk.Tk):
         self._stop_mod_studio()
         self.destroy()
 
-    def _child_env(self) -> dict[str, str]:
+    def _child_env(self, for_mod_studio: bool = False) -> dict[str, str]:
         env = os.environ.copy()
         if DATA_DIR != ROOT:
             env["THAW_DATA_DIR"] = str(DATA_DIR)
         if INSTALL_ROOT != ROOT:
             env["THAW_INSTALL_ROOT"] = str(INSTALL_ROOT)
-        env.setdefault("THAW_PYTHON", sys.executable)
+        if for_mod_studio and os.environ.get("THAW_MODSTUDIO_PYTHON"):
+            env["THAW_PYTHON"] = os.environ["THAW_MODSTUDIO_PYTHON"]
+            if os.environ.get("THAW_BUNDLED_PYTHON_HOME"):
+                env["PYTHONHOME"] = os.environ["THAW_BUNDLED_PYTHON_HOME"]
+                env["PYTHONNOUSERSITE"] = "1"
+        else:
+            env.setdefault("THAW_PYTHON", sys.executable)
         return env
 
     def _launch_game(self) -> None:
@@ -664,7 +672,7 @@ class ThawLauncher(tk.Tk):
             self.mod_studio_proc = subprocess.Popen(
                 [str(ROOT / "thaw_mod_studio.sh")],
                 cwd=str(ROOT),
-                env=self._child_env(),
+                env=self._child_env(for_mod_studio=True),
                 start_new_session=True,
             )
         else:

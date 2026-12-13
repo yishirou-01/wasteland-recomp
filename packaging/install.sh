@@ -37,7 +37,17 @@ RELEASE_RE='^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.]+)*$'
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENTRIES=(wasteland-recomp.desktop)
 
-die()  { echo "install: $*" >&2; exit 1; }
+die() {
+  echo "install: $*" >&2
+  if [ ! -t 1 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    if command -v kdialog >/dev/null 2>&1; then
+      kdialog --title "Wasteland Recomp Installer" --error "$*" || true
+    elif command -v zenity >/dev/null 2>&1; then
+      zenity --error --title="Wasteland Recomp Installer" --text="$*" || true
+    fi
+  fi
+  exit 1
+}
 note() { echo "install: $*"; }
 human() { awk -v b="$1" 'BEGIN{ if (b>1073741824) printf "%.1f GiB", b/1073741824; else printf "%.0f MiB", b/1048576 }'; }
 usage() { sed -n '2,/^set -/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -180,6 +190,22 @@ cmd_install() {
   echo
   note "Open 'Wasteland Recomp' from your application menu to set up your Xbox 360 ISO."
   note "Steam Deck: in Desktop Mode, Steam > Games > Add a Non-Steam Game, tick 'Wasteland Recomp'."
+
+  # If double-clicked from a file manager (no TTY), show clear confirmation and offer to open the launcher.
+  if [ ! -t 1 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    local gui_msg="Wasteland Recomp $version was installed successfully!\n\nYou can launch it anytime from your application menu (or add it to Steam as a Non-Steam Game).\n\nOpen Wasteland Recomp now?"
+    if command -v kdialog >/dev/null 2>&1; then
+      if kdialog --title "Wasteland Recomp $version" --yesno "$gui_msg"; then
+        nohup "$BIN/wasteland-recomp-run" launcher >/dev/null 2>&1 &
+      fi
+    elif command -v zenity >/dev/null 2>&1; then
+      if zenity --question --title="Wasteland Recomp $version" --text="$gui_msg"; then
+        nohup "$BIN/wasteland-recomp-run" launcher >/dev/null 2>&1 &
+      fi
+    else
+      nohup "$BIN/wasteland-recomp-run" launcher >/dev/null 2>&1 &
+    fi
+  fi
 }
 
 cmd_rollback() {

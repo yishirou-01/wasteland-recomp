@@ -21,21 +21,43 @@ export THAW_INSTALL_ROOT="${THAW_INSTALL_ROOT:-$HOME/.local/opt/wasteland-recomp
 export THAW_DATA_DIR="${THAW_DATA_DIR:-$HOME/.local/share/wasteland-recomp}"
 mkdir -p "$THAW_INSTALL_ROOT" "$THAW_DATA_DIR"
 
-# Prefer bundled standalone Python (includes tkinter, Pillow, NumPy — zero host Python deps on SteamOS)
-if [ -x "$APP_DIR/python/bin/python3" ]; then
-    export THAW_PYTHON="$APP_DIR/python/bin/python3"
+# Resolve Python runtimes:
+# - BUNDLED_PYTHON (python-build-standalone) includes Pillow + NumPy + tkinter (ideal for Mod Studio
+#   and as a zero-deps fallback on SteamOS where system `tk` may be missing).
+# - For the Tkinter GUI launcher, prefer host python3 if it has working `tkinter` to avoid a known
+#   python-build-standalone static-libX11 vs system libXcursor ABI crash on modern Linux desktops.
+BUNDLED_PYTHON="$APP_DIR/python/bin/python3"
+
+use_bundled_python() {
+    export THAW_PYTHON="$BUNDLED_PYTHON"
     export PYTHONHOME="$APP_DIR/python"
     export PYTHONNOUSERSITE=1
-    # Ensure bundled Tcl/Tk libraries resolve cleanly regardless of mount path
+    export THAW_NO_XCURSOR=1
     for d in "$APP_DIR/python/lib"/tcl8.*; do
         [ -d "$d" ] && export TCL_LIBRARY="$d" && break
     done
     for d in "$APP_DIR/python/lib"/tk8.*; do
         [ -d "$d" ] && export TK_LIBRARY="$d" && break
     done
-else
-    export THAW_PYTHON="${THAW_PYTHON:-python3}"
-fi
+}
+
+use_launcher_python() {
+    if command -v python3 >/dev/null 2>&1 && python3 -c "import tkinter" >/dev/null 2>&1; then
+        unset PYTHONHOME TCL_LIBRARY TK_LIBRARY THAW_NO_XCURSOR
+        export LAUNCHER_PYTHON="$(command -v python3)"
+    elif [ -x "$BUNDLED_PYTHON" ]; then
+        use_bundled_python
+        export LAUNCHER_PYTHON="$BUNDLED_PYTHON"
+    else
+        export LAUNCHER_PYTHON="python3"
+    fi
+
+    # Mod Studio always prefers bundled Python (has Pillow + NumPy preinstalled)
+    if [ -x "$BUNDLED_PYTHON" ]; then
+        export THAW_MODSTUDIO_PYTHON="$BUNDLED_PYTHON"
+        export THAW_BUNDLED_PYTHON_HOME="$APP_DIR/python"
+    fi
+}
 
 MODE="${1:-smart}"
 if [ "$#" -gt 0 ]; then
@@ -60,13 +82,17 @@ case "$MODE" in
         exit 0
         ;;
     mod-studio|--mod-studio)
+        if [ -x "$BUNDLED_PYTHON" ]; then
+            use_bundled_python
+        fi
         exec "$APP_DIR/thaw_mod_studio.sh" "$@"
         ;;
     game|--play)
         if [ -x "$THAW_DATA_DIR/build/thaw" ] && [ -f "$THAW_DATA_DIR/extracted_iso/.thaw_verified" ]; then
             exec "$APP_DIR/play_thaw_rexglue.sh" "$@"
         fi
-        exec "$THAW_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
+        use_launcher_python
+        exec "$LAUNCHER_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
         ;;
     smart)
         # In Steam Deck Game Mode (gamescope), jump straight into the game once installed
@@ -75,9 +101,11 @@ case "$MODE" in
                 exec "$APP_DIR/play_thaw_rexglue.sh" "$@"
             fi
         fi
-        exec "$THAW_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
+        use_launcher_python
+        exec "$LAUNCHER_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
         ;;
     launcher|*)
-        exec "$THAW_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
+        use_launcher_python
+        exec "$LAUNCHER_PYTHON" "$APP_DIR/thaw_launcher.py" "$@"
         ;;
 esac
