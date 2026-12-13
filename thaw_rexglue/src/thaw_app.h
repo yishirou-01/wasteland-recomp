@@ -171,6 +171,7 @@ class ThawApp : public rex::ReXApp {
     }
     if (auto* rt = this->runtime()) {
       thaw_menu::SetAudioSystem(rt->audio_system());
+      thaw_menu::SetInputSystem(rt->input_system());
     }
     ThawD3DScanSetters();
     ThawD3DInstallStateTrace();

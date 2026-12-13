@@ -23,6 +23,8 @@
 #include <rex/audio/audio_system.h>
 #include <rex/cvar.h>
 #include <rex/graphics/native_renderer.h>
+#include <rex/input/input.h>
+#include <rex/input/input_system.h>
 #include <rex/logging.h>
 #include <rex/ui/flags.h>
 #include <rex/ui/imgui_dialog.h>
@@ -59,11 +61,17 @@ extern "C" float ThawGetDrawDistSqScale() {
 }
 
 static std::atomic<rex::audio::AudioSystem*> g_thaw_audio_system{nullptr};
+static std::atomic<rex::input::InputSystem*> g_thaw_input_system{nullptr};
 
 namespace thaw_menu {
 
 void SetAudioSystem(rex::system::IAudioSystem* audio_system) {
   g_thaw_audio_system.store(static_cast<rex::audio::AudioSystem*>(audio_system),
+                            std::memory_order_release);
+}
+
+void SetInputSystem(rex::system::IInputSystem* input_system) {
+  g_thaw_input_system.store(static_cast<rex::input::InputSystem*>(input_system),
                             std::memory_order_release);
 }
 
@@ -688,6 +696,8 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       ShowToast(Tr("Resolution updated live", "Resolución actualizada en vivo"));
     }
 
+    PollGamepad(io);
+
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
       set_visible(!visible_);
     }
@@ -752,6 +762,9 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
 
       // Right content panel.
       ImGui::BeginChild("##Content", ImVec2(0.0f, body_h), true);
+      if (std::abs(gamepad_scroll_delta_) > 0.01f) {
+        ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() + gamepad_scroll_delta_));
+      }
       switch (active_page_) {
         case Page::kGraphics:
           DrawGraphicsPage();
@@ -2050,7 +2063,136 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
       ImGui::AlignTextToFramePadding();
       ImGui::TextColored(kMagentaHover, "%s", Tr("Auto-saved", "Guardado automático"));
+    } else {
+      ImGui::SameLine();
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
+      ImGui::AlignTextToFramePadding();
+      ImGui::SetWindowFontScale(0.88f);
+      ImGui::TextDisabled("%s", Tr("Select+Y: Menu  ·  LB/RB: Tabs  ·  A: Select  ·  B: Close",
+                                   "Select+Y: Menú  ·  LB/RB: Pestañas  ·  A: Elegir  ·  B: Cerrar"));
+      ImGui::SetWindowFontScale(1.0f);
     }
+  }
+
+  void PollGamepad(ImGuiIO& io) {
+    gamepad_scroll_delta_ = 0.0f;
+    auto* input = g_thaw_input_system.load(std::memory_order_acquire);
+    if (!input) return;
+
+    rex::input::X_INPUT_STATE state{};
+    bool connected = false;
+    for (uint32_t u = 0; u < 4; ++u) {
+      if (input->GetState(u, &state) == 0) {
+        connected = true;
+        break;
+      }
+    }
+    if (!connected) {
+      prev_pad_buttons_ = 0;
+      prev_toggle_combo_ = false;
+      return;
+    }
+
+    const uint16_t btns = static_cast<uint16_t>(state.gamepad.buttons);
+    const auto has = [&](uint16_t mask) { return (btns & mask) == mask; };
+    const auto pressed = [&](uint16_t mask) {
+      return ((btns & mask) != 0) && ((prev_pad_buttons_ & mask) == 0);
+    };
+
+    // Toggle settings menu from any controller (Steam Deck / Xbox / PlayStation):
+    // Press Back/Select + Y (Triangle on PS) OR LB + RB + Back.
+    const bool combo_select_y =
+        has(rex::input::X_INPUT_GAMEPAD_BACK | rex::input::X_INPUT_GAMEPAD_Y);
+    const bool combo_shoulders = has(rex::input::X_INPUT_GAMEPAD_LEFT_SHOULDER |
+                                     rex::input::X_INPUT_GAMEPAD_RIGHT_SHOULDER |
+                                     rex::input::X_INPUT_GAMEPAD_BACK);
+    const bool toggle_combo = combo_select_y || combo_shoulders;
+    if (toggle_combo && !prev_toggle_combo_) {
+      set_visible(!visible_);
+    }
+    prev_toggle_combo_ = toggle_combo;
+
+    if (!visible_) {
+      if (gamepad_nav_injected_) {
+        io.AddKeyEvent(ImGuiKey_GamepadDpadUp, false);
+        io.AddKeyEvent(ImGuiKey_GamepadDpadDown, false);
+        io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, false);
+        io.AddKeyEvent(ImGuiKey_GamepadDpadRight, false);
+        io.AddKeyEvent(ImGuiKey_GamepadFaceDown, false);
+        io.AddKeyEvent(ImGuiKey_GamepadFaceRight, false);
+        io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, false);
+        io.AddKeyEvent(ImGuiKey_GamepadFaceUp, false);
+        io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, false, 0.0f);
+        io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, false, 0.0f);
+        io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, false, 0.0f);
+        io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, false, 0.0f);
+        gamepad_nav_injected_ = false;
+      }
+      prev_pad_buttons_ = btns;
+      return;
+    }
+
+    // Feed native Dear ImGui gamepad navigation while the settings menu is open.
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    gamepad_nav_injected_ = true;
+
+    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, (btns & rex::input::X_INPUT_GAMEPAD_DPAD_UP) != 0);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, (btns & rex::input::X_INPUT_GAMEPAD_DPAD_DOWN) != 0);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, (btns & rex::input::X_INPUT_GAMEPAD_DPAD_LEFT) != 0);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, (btns & rex::input::X_INPUT_GAMEPAD_DPAD_RIGHT) != 0);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceDown, (btns & rex::input::X_INPUT_GAMEPAD_A) != 0);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceRight, (btns & rex::input::X_INPUT_GAMEPAD_B) != 0);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceLeft, (btns & rex::input::X_INPUT_GAMEPAD_X) != 0);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceUp, (btns & rex::input::X_INPUT_GAMEPAD_Y) != 0);
+
+    auto norm_axis = [](int16_t raw, float deadzone) -> float {
+      const float v = std::clamp(float(raw) / 32767.0f, -1.0f, 1.0f);
+      if (std::abs(v) < deadzone) return 0.0f;
+      return (std::abs(v) - deadzone) / (1.0f - deadzone) * (v < 0.0f ? -1.0f : 1.0f);
+    };
+
+    const float lx = norm_axis(static_cast<int16_t>(state.gamepad.thumb_lx), 0.24f);
+    const float ly = norm_axis(static_cast<int16_t>(state.gamepad.thumb_ly), 0.24f);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, lx < 0.0f, lx < 0.0f ? -lx : 0.0f);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, lx > 0.0f, lx > 0.0f ? lx : 0.0f);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, ly > 0.0f, ly > 0.0f ? ly : 0.0f);
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, ly < 0.0f, ly < 0.0f ? -ly : 0.0f);
+
+    // Right stick scrolls the active settings page smoothly.
+    const float ry = norm_axis(static_cast<int16_t>(state.gamepad.thumb_ry), 0.22f);
+    if (std::abs(ry) > 0.0f) {
+      gamepad_scroll_delta_ = -ry * 14.0f;
+    }
+
+    // LB / RB switch menu tabs directly (when not pressing the toggle combo).
+    if (!toggle_combo) {
+      constexpr int kNumPages = 5;
+      if (pressed(rex::input::X_INPUT_GAMEPAD_LEFT_SHOULDER)) {
+        const int cur = static_cast<int>(active_page_);
+        active_page_ = static_cast<Page>((cur + kNumPages - 1) % kNumPages);
+      } else if (pressed(rex::input::X_INPUT_GAMEPAD_RIGHT_SHOULDER)) {
+        const int cur = static_cast<int>(active_page_);
+        active_page_ = static_cast<Page>((cur + 1) % kNumPages);
+      }
+
+      // B closes the menu when not actively editing a slider/keybind.
+      if (pressed(rex::input::X_INPUT_GAMEPAD_B) && capturing_cvar_.empty() &&
+          !ImGui::IsAnyItemActive()) {
+        set_visible(false);
+      }
+
+      // X saves configuration immediately.
+      if (pressed(rex::input::X_INPUT_GAMEPAD_X) && !ImGui::IsAnyItemActive()) {
+        rex::cvar::SaveConfig(config_path_);
+        thaw_res::ClearNeedsPersist();
+        dirty_ = false;
+        ShowToast(std::string(Tr("Settings saved to ", "Configuración guardada en ")) +
+                  config_path_.filename().string());
+      }
+    }
+
+    prev_pad_buttons_ = btns;
   }
 
   void RefreshSaveInfo() { save_info_ = ThawSaveDescribe(); }
@@ -2143,6 +2285,10 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
   int toast_timer_ = 0;
   std::string toast_message_;
   std::string save_info_ = "Pulsa 'Actualizar lista' para inspeccionar el disco.";
+  uint16_t prev_pad_buttons_ = 0;
+  bool prev_toggle_combo_ = false;
+  bool gamepad_nav_injected_ = false;
+  float gamepad_scroll_delta_ = 0.0f;
 };
 
 struct MenuState {
