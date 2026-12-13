@@ -45,10 +45,52 @@ extern "C" void ThawGetActiveProjectionOverrides(float* out_aspect, float* out_f
 
 extern "C" rex::graphics::INativeRenderer* ThawGetNativeRenderer();
 
+static std::atomic<rex::audio::AudioSystem*> g_thaw_audio_system{nullptr};
+static std::atomic<rex::input::InputSystem*> g_thaw_input_system{nullptr};
+
+// Lock-free gamepad snapshot written ONLY by the guest Main XThread (inside
+// ThawCheckPause) and read by the UI thread in OnDraw(). ReXGlue's
+// InputSystem::GetState() calls RefreshDevices() without internal locking, so
+// polling it exclusively from Main XThread completely avoids data races.
+struct PackedGamepadSnapshot {
+  std::atomic<uint32_t> buttons_and_connected{0};  // bit 31 = connected, bits 0..15 = buttons
+  std::atomic<int32_t> thumb_l{0};                 // low 16 = lx, high 16 = ly
+  std::atomic<int32_t> thumb_r{0};                 // low 16 = rx, high 16 = ry
+};
+static PackedGamepadSnapshot g_pad_snapshot;
+
+static void PollGamepadOnGuestThread() {
+  auto* input = g_thaw_input_system.load(std::memory_order_acquire);
+  if (!input) {
+    g_pad_snapshot.buttons_and_connected.store(0, std::memory_order_relaxed);
+    return;
+  }
+  rex::input::X_INPUT_STATE state{};
+  for (uint32_t u = 0; u < 4; ++u) {
+    if (input->GetState(u, &state) == 0) {
+      const uint16_t btns = static_cast<uint16_t>(state.gamepad.buttons);
+      const uint16_t lx = static_cast<uint16_t>(static_cast<int16_t>(state.gamepad.thumb_lx));
+      const uint16_t ly = static_cast<uint16_t>(static_cast<int16_t>(state.gamepad.thumb_ly));
+      const uint16_t rx = static_cast<uint16_t>(static_cast<int16_t>(state.gamepad.thumb_rx));
+      const uint16_t ry = static_cast<uint16_t>(static_cast<int16_t>(state.gamepad.thumb_ry));
+      g_pad_snapshot.thumb_l.store(static_cast<int32_t>(uint32_t(lx) | (uint32_t(ly) << 16)),
+                                   std::memory_order_relaxed);
+      g_pad_snapshot.thumb_r.store(static_cast<int32_t>(uint32_t(rx) | (uint32_t(ry) << 16)),
+                                   std::memory_order_relaxed);
+      g_pad_snapshot.buttons_and_connected.store(0x80000000u | uint32_t(btns),
+                                                 std::memory_order_release);
+      return;
+    }
+  }
+  g_pad_snapshot.buttons_and_connected.store(0, std::memory_order_relaxed);
+}
+
 // Exported by the recompiled title (patched into sub_82088208, the per-frame
 // game callback) - parks the guest thread while the settings menu is open.
 extern "C" void ThawCheckPause() {
+  PollGamepadOnGuestThread();
   while (g_thaw_game_paused.load(std::memory_order_relaxed)) {
+    PollGamepadOnGuestThread();
     std::this_thread::sleep_for(std::chrono::milliseconds(4));
   }
 }
@@ -59,9 +101,6 @@ static std::atomic<float> g_thaw_draw_dist_sq_scale{1.0f};
 extern "C" float ThawGetDrawDistSqScale() {
   return g_thaw_draw_dist_sq_scale.load(std::memory_order_relaxed);
 }
-
-static std::atomic<rex::audio::AudioSystem*> g_thaw_audio_system{nullptr};
-static std::atomic<rex::input::InputSystem*> g_thaw_input_system{nullptr};
 
 namespace thaw_menu {
 
@@ -2076,24 +2115,21 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
 
   void PollGamepad(ImGuiIO& io) {
     gamepad_scroll_delta_ = 0.0f;
-    auto* input = g_thaw_input_system.load(std::memory_order_acquire);
-    if (!input) return;
 
-    rex::input::X_INPUT_STATE state{};
-    bool connected = false;
-    for (uint32_t u = 0; u < 4; ++u) {
-      if (input->GetState(u, &state) == 0) {
-        connected = true;
-        break;
-      }
-    }
-    if (!connected) {
+    const uint32_t packed_btn =
+        g_pad_snapshot.buttons_and_connected.load(std::memory_order_acquire);
+    if ((packed_btn & 0x80000000u) == 0) {
       prev_pad_buttons_ = 0;
       prev_toggle_combo_ = false;
       return;
     }
 
-    const uint16_t btns = static_cast<uint16_t>(state.gamepad.buttons);
+    const uint16_t btns = static_cast<uint16_t>(packed_btn & 0xFFFFu);
+    const uint32_t packed_l = static_cast<uint32_t>(g_pad_snapshot.thumb_l.load(std::memory_order_relaxed));
+    const uint32_t packed_r = static_cast<uint32_t>(g_pad_snapshot.thumb_r.load(std::memory_order_relaxed));
+    const int16_t raw_lx = static_cast<int16_t>(packed_l & 0xFFFFu);
+    const int16_t raw_ly = static_cast<int16_t>((packed_l >> 16) & 0xFFFFu);
+    const int16_t raw_ry = static_cast<int16_t>((packed_r >> 16) & 0xFFFFu);
     const auto has = [&](uint16_t mask) { return (btns & mask) == mask; };
     const auto pressed = [&](uint16_t mask) {
       return ((btns & mask) != 0) && ((prev_pad_buttons_ & mask) == 0);
@@ -2152,15 +2188,15 @@ class ThawMenuDialog final : public rex::ui::ImGuiDialog, public rex::ui::Window
       return (std::abs(v) - deadzone) / (1.0f - deadzone) * (v < 0.0f ? -1.0f : 1.0f);
     };
 
-    const float lx = norm_axis(static_cast<int16_t>(state.gamepad.thumb_lx), 0.24f);
-    const float ly = norm_axis(static_cast<int16_t>(state.gamepad.thumb_ly), 0.24f);
+    const float lx = norm_axis(raw_lx, 0.24f);
+    const float ly = norm_axis(raw_ly, 0.24f);
     io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, lx < 0.0f, lx < 0.0f ? -lx : 0.0f);
     io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, lx > 0.0f, lx > 0.0f ? lx : 0.0f);
     io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, ly > 0.0f, ly > 0.0f ? ly : 0.0f);
     io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, ly < 0.0f, ly < 0.0f ? -ly : 0.0f);
 
     // Right stick scrolls the active settings page smoothly.
-    const float ry = norm_axis(static_cast<int16_t>(state.gamepad.thumb_ry), 0.22f);
+    const float ry = norm_axis(raw_ry, 0.22f);
     if (std::abs(ry) > 0.0f) {
       gamepad_scroll_delta_ = -ry * 14.0f;
     }
