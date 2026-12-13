@@ -182,6 +182,8 @@ STRINGS = {
     "btn_play": ("▶  Play THAW (4K / 120 FPS)", "▶  Jugar THAW (4K / 120 FPS)"),
     "btn_modstudio": ("🎨  Mod Studio", "🎨  Mod Studio"),
     "btn_rebuild": ("↻  Rebuild", "↻  Recompilar"),
+    "btn_data_dir": ("📁  Data Folder", "📁  Carpeta de Datos"),
+    "data_dir_label": ("Game & Mods Data: {path}", "Datos del Juego y Mods: {path}"),
     "log_title": ("Activity Log", "Registro de Actividad"),
     "hint_f1": (
         "Tip: Press F1 in-game for 4K, 120 FPS, MSAA, SSAO, Bloom, Ultrawide & EN/ES.",
@@ -434,6 +436,13 @@ class ThawLauncher(tk.Tk):
         )
         self.btn_rebuild.pack(side="left", padx=(8, 0))
 
+        self.btn_data_dir = tk.Button(
+            actions, text=self._t("btn_data_dir"), command=self._open_data_dir,
+            bg=BTN_SEC, fg=MUTED, activebackground=BTN_SEC_HOVER, activeforeground=TEXT,
+            bd=0, padx=12, pady=10, font=("Sans", 9, "bold"), cursor=BTN_CURSOR
+        )
+        self.btn_data_dir.pack(side="left", padx=(8, 0))
+
         # Log area
         self.lbl_log = tk.Label(body, text=self._t("log_title"), bg=BG, fg=MUTED, font=("Sans", 9, "bold"), anchor="w")
         self.lbl_log.pack(fill="x", pady=(4, 2))
@@ -449,8 +458,12 @@ class ThawLauncher(tk.Tk):
         scroll.pack(side="right", fill="y")
         self.txt_log.pack(side="left", fill="both", expand=True)
 
-        # Footer tip
-        self.lbl_hint = tk.Label(self, text=self._t("hint_f1"), bg=BG, fg=SUBTLE, font=("Sans", 9), pady=8)
+        # Footer: data path + F1 tip
+        self.lbl_data_path = tk.Label(
+            self, text=self._format_data_dir_label(), bg=BG, fg=MUTED, font=("Sans", 8), pady=2
+        )
+        self.lbl_data_path.pack(fill="x")
+        self.lbl_hint = tk.Label(self, text=self._t("hint_f1"), bg=BG, fg=SUBTLE, font=("Sans", 9), pady=6)
         self.lbl_hint.pack(fill="x")
 
         self._update_lang_buttons()
@@ -480,6 +493,8 @@ class ThawLauncher(tk.Tk):
         self.btn_browse.configure(text=self._t("browse"))
         self.btn_modstudio.configure(text=self._t("btn_modstudio"))
         self.btn_rebuild.configure(text=self._t("btn_rebuild"))
+        self.btn_data_dir.configure(text=self._t("btn_data_dir"))
+        self.lbl_data_path.configure(text=self._format_data_dir_label())
         self.btn_update.configure(text=self._t("btn_update"))
         if self.latest_release_tag:
             self.lbl_update.configure(text=self._t("update_banner").format(tag=self.latest_release_tag))
@@ -606,7 +621,8 @@ class ThawLauncher(tk.Tk):
                     if ok:
                         self.lbl_progress.configure(text=self._t("done_popup"), fg=GREEN)
                     else:
-                        self.lbl_progress.configure(text=f"Error: {err_msg}", fg=RED)
+                        first_line = str(err_msg).splitlines()[0] if err_msg else "Unknown error"
+                        self.lbl_progress.configure(text=f"Error: {first_line}", fg=RED)
                         messagebox.showerror("THAW Setup", err_msg)
         except queue.Empty:
             pass
@@ -657,6 +673,24 @@ class ThawLauncher(tk.Tk):
         else:
             env.setdefault("THAW_PYTHON", sys.executable)
         return env
+
+    def _format_data_dir_label(self) -> str:
+        home = str(Path.home())
+        p = str(DATA_DIR)
+        display = ("~" + p[len(home):]) if p.startswith(home) else p
+        return self._t("data_dir_label").format(path=display)
+
+    def _open_data_dir(self) -> None:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            if IS_WINDOWS:
+                os.startfile(str(DATA_DIR))  # type: ignore[attr-defined]
+            elif shutil.which("xdg-open"):
+                subprocess.Popen(["xdg-open", str(DATA_DIR)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                webbrowser.open(DATA_DIR.as_uri())
+        except Exception as exc:
+            self._append_log(f"[THAW] Could not open data folder: {exc}")
 
     def _launch_game(self) -> None:
         self._stop_mod_studio()
