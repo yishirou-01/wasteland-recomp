@@ -272,7 +272,11 @@ bool IncrementalAudioDecoder::Open(const std::string& filepath) {
     return false;
   }
 
+#if LIBAVFORMAT_VERSION_MAJOR >= 59
   const AVCodec* decoder = nullptr;
+#else
+  AVCodec* decoder = nullptr;
+#endif
   impl_->audio_stream_idx = av_find_best_stream(impl_->format_ctx, AVMEDIA_TYPE_AUDIO, -1, -1, &decoder, 0);
   if (impl_->audio_stream_idx < 0 || !decoder) {
     LOADER_LOG("[69.1 AUDIO DECODER] No audio stream found in: '%s'", filepath.c_str());
@@ -297,7 +301,8 @@ bool IncrementalAudioDecoder::Open(const std::string& filepath) {
     return false;
   }
 
-  // Setup resampler to 48000 Hz, Stereo, AV_SAMPLE_FMT_S16
+  // Setup resampler to 48000 Hz, Stereo, AV_SAMPLE_FMT_S16 (compatible with FFmpeg 4.4 and 5.1+/6/7/8)
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57, 28, 100)
   AVChannelLayout out_layout;
   av_channel_layout_default(&out_layout, 2);
 
@@ -314,6 +319,26 @@ bool IncrementalAudioDecoder::Open(const std::string& filepath) {
     Close();
     return false;
   }
+  const int in_channels = impl_->codec_ctx->ch_layout.nb_channels;
+#else
+  int64_t in_ch_layout = impl_->codec_ctx->channel_layout
+                             ? static_cast<int64_t>(impl_->codec_ctx->channel_layout)
+                             : av_get_default_channel_layout(impl_->codec_ctx->channels);
+  impl_->swr_ctx = swr_alloc_set_opts(nullptr,
+                                      AV_CH_LAYOUT_STEREO,
+                                      AV_SAMPLE_FMT_S16,
+                                      48000,
+                                      in_ch_layout,
+                                      impl_->codec_ctx->sample_fmt,
+                                      impl_->codec_ctx->sample_rate,
+                                      0, nullptr);
+  if (!impl_->swr_ctx || swr_init(impl_->swr_ctx) < 0) {
+    LOADER_LOG("[69.1 AUDIO DECODER] Failed to initialize SwrContext for: '%s'", filepath.c_str());
+    Close();
+    return false;
+  }
+  const int in_channels = impl_->codec_ctx->channels;
+#endif
 
   impl_->pkt = av_packet_alloc();
   impl_->frame = av_frame_alloc();
@@ -321,7 +346,7 @@ bool IncrementalAudioDecoder::Open(const std::string& filepath) {
   total_bytes_fed_ = 0;
 
   LOADER_LOG("[69.1 AUDIO DECODER] Successfully opened '%s' (%s, in_rate=%d, in_ch=%d -> 48000 Hz stereo s16)",
-             filepath.c_str(), decoder->name, impl_->codec_ctx->sample_rate, impl_->codec_ctx->ch_layout.nb_channels);
+             filepath.c_str(), decoder->name, impl_->codec_ctx->sample_rate, in_channels);
   return true;
 }
 
