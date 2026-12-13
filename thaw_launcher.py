@@ -771,6 +771,22 @@ class ThawLauncher(tk.Tk):
                 self._append_log(f"[Update] git pull failed: {exc}")
         webbrowser.open(self.latest_release_url or GITHUB_RELEASES_URL)
 
+    @staticmethod
+    def _cmd_works(cmd: str) -> bool:
+        path = shutil.which(cmd)
+        if path is None:
+            return False
+        try:
+            res = subprocess.run(
+                [path, "--version"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            )
+            return res.returncode == 0
+        except Exception:
+            return False
+
     def _check_dependencies(self, need_sdk_source: bool = False) -> list[str]:
         missing: list[str] = []
         req_cmds = ["cmake", "ninja", "clang++"]
@@ -779,7 +795,7 @@ class ThawLauncher(tk.Tk):
         if need_sdk_source:
             req_cmds.extend(["git", "clang"])
         for cmd in req_cmds:
-            if shutil.which(cmd) is None:
+            if not self._cmd_works(cmd):
                 missing.append(cmd)
         if not IS_WINDOWS:
             if not Path("/usr/include/features.h").is_file():
