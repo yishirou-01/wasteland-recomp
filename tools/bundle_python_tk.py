@@ -90,9 +90,13 @@ def main() -> int:
     bin_dir = out / "bin"
     lib_dir = out / "lib"
     stdlib_dst = lib_dir / f"python{py_ver}"
-    site_dst = stdlib_dst / "site-packages"
+    # Debian/Ubuntu system Python reads third-party packages from `dist-packages`
+    site_dst = stdlib_dst / "dist-packages"
     for d in (bin_dir, lib_dir, stdlib_dst, site_dst):
         d.mkdir(parents=True, exist_ok=True)
+    site_link = stdlib_dst / "site-packages"
+    if not site_link.exists() and not site_link.is_symlink():
+        os.symlink("dist-packages", site_link)
 
     # 1. Copy python executable
     py_src = Path(sys.executable).resolve()

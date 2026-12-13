@@ -32,6 +32,9 @@ use_bundled_python() {
     export THAW_PYTHON="$BUNDLED_PYTHON"
     export PYTHONHOME="$APP_DIR/python"
     export PYTHONNOUSERSITE=1
+    for d in "$APP_DIR/python/lib"/python*/dist-packages; do
+        [ -d "$d" ] && export PYTHONPATH="$d" && break
+    done
     for d in "$APP_DIR/python/lib"/tcl8.*; do
         [ -d "$d" ] && export TCL_LIBRARY="$d" && break
     done
