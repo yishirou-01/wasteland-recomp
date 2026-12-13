@@ -236,11 +236,18 @@ def build_toolchain_tree(stage: Path, llvm_ver: int, gcc_ver: int) -> None:
         "libc.so*",
         "libc_nonshared.a",
         "libm.so*",
+        "libm.a",
         "libmvec.so*",
         "libdl.so*",
+        "libdl.a",
         "libpthread.so*",
+        "libpthread.a",
         "librt.so*",
+        "librt.a",
+        "libutil.so*",
+        "libutil.a",
         "libresolv.so*",
+        "libresolv.a",
         "libstdc++.so*",
         "libgcc_s.so*",
         "libavformat.so*",
@@ -426,7 +433,7 @@ def run_smoke_test(stage: Path) -> None:
             "find_package(OpenSSL REQUIRED)\n"
             "find_package(ZLIB REQUIRED)\n"
             "add_executable(smoke main.cpp)\n"
-            "target_link_libraries(smoke PRIVATE PkgConfig::FFMPEG OpenSSL::Crypto ZLIB::ZLIB)\n",
+            "target_link_libraries(smoke PRIVATE PkgConfig::FFMPEG OpenSSL::Crypto ZLIB::ZLIB dl pthread rt)\n",
             encoding="utf-8",
         )
         (src_dir / "main.cpp").write_text(
